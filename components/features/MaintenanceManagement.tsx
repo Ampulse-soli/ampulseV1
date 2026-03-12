@@ -649,31 +649,32 @@ export default function MaintenanceManagement({ selectedHotel: selectedHotelProp
     const totalRoomsInEstablishment = realRooms?.length || 0;
     const availableRooms = realRooms?.filter(room => room.statut === 'disponible').length || 0;
     const occupiedRooms = realRooms?.filter(room => room.statut === 'occupee').length || 0;
-    const maintenanceCount = maintenanceRooms.length;
-    
-    const criticalRooms = maintenanceRooms.filter(room => room.priorite === 'critique').length;
-    const highPriorityRooms = maintenanceRooms.filter(room => room.priorite === 'haute').length;
-    const mediumPriorityRooms = maintenanceRooms.filter(room => room.priorite === 'moyenne').length;
-    const lowPriorityRooms = maintenanceRooms.filter(room => room.priorite === 'basse').length;
-    
-    const maintenanceStatus = maintenanceRooms.filter(room => room.status === 'maintenance').length;
-    const repairRooms = maintenanceRooms.filter(room => room.status === 'reparation').length;
-    const orderRooms = maintenanceRooms.filter(room => room.status === 'commande').length;
-    const completedRooms = maintenanceRooms.filter(room => room.status === 'termine').length;
-    
-    const urgentRooms = maintenanceRooms.filter(room => {
-      const startDate = new Date(room.dateDebut);
-      const today = new Date();
-      const daysDiff = Math.floor((today.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
-      return daysDiff > 7; // Plus de 7 jours
+
+    // Chambres réellement en maintenance (depuis la table rooms)
+    const maintenanceCount = maintenanceRooms.filter(room => room.isMaintenanceRoom).length;
+
+    // Statistiques basées sur les vraies tâches de maintenance
+    const criticalRooms = maintenanceTasks.filter(t => t.priorite === 'urgente').length;
+    const highPriorityRooms = maintenanceTasks.filter(t => t.priorite === 'haute').length;
+    const mediumPriorityRooms = maintenanceTasks.filter(t => t.priorite === 'moyenne').length;
+    const lowPriorityRooms = maintenanceTasks.filter(t => t.priorite === 'faible').length;
+
+    // Tâches actives en retard (en_attente ou en_cours depuis plus de 7 jours)
+    const urgentRooms = maintenanceTasks.filter(t => {
+      if (t.statut !== 'en_attente' && t.statut !== 'en_cours') return false;
+      const created = new Date(t.created_at || '');
+      if (isNaN(created.getTime())) return false;
+      const daysDiff = Math.floor((Date.now() - created.getTime()) / (1000 * 60 * 60 * 24));
+      return daysDiff > 7;
     }).length;
 
-    // Utiliser les statistiques de l'API si disponibles, sinon calculer localement
+    const repairRooms = maintenanceTasks.filter(t => t.statut === 'en_attente').length;
+
     const apiStats = getTaskStatistics ? getTaskStatistics() : null;
     const totalTodos = apiStats?.total || maintenanceTasks.length;
-    const pendingTodos = apiStats?.enAttente || maintenanceTasks.filter(task => task.statut === 'en_attente').length;
-    const inProgressTodos = apiStats?.enCours || maintenanceTasks.filter(task => task.statut === 'en_cours').length;
-    const completedTodos = apiStats?.terminees || maintenanceTasks.filter(task => task.statut === 'terminee').length;
+    const pendingTodos = apiStats?.enAttente || maintenanceTasks.filter(t => t.statut === 'en_attente').length;
+    const inProgressTodos = apiStats?.enCours || maintenanceTasks.filter(t => t.statut === 'en_cours').length;
+    const completedTodos = apiStats?.terminees || maintenanceTasks.filter(t => t.statut === 'terminee').length;
 
     return {
       totalRoomsInEstablishment,
@@ -684,10 +685,10 @@ export default function MaintenanceManagement({ selectedHotel: selectedHotelProp
       highPriorityRooms,
       mediumPriorityRooms,
       lowPriorityRooms,
-      maintenanceStatus,
+      maintenanceStatus: maintenanceCount,
       repairRooms,
-      orderRooms,
-      completedRooms,
+      orderRooms: 0,
+      completedRooms: completedTodos,
       urgentRooms,
       totalTodos,
       pendingTodos,
@@ -853,12 +854,12 @@ export default function MaintenanceManagement({ selectedHotel: selectedHotelProp
                 <div className="mt-4 bg-gray-100 rounded-lg p-2">
                   <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
                     <span>Progression globale</span>
-                    <span className="font-medium">{Math.round((getStatistics().completedRooms / (getStatistics().totalRoomsInEstablishment || 1)) * 100)}%</span>
+                    <span className="font-medium">{Math.round((getStatistics().completedRooms / (getStatistics().totalTodos || 1)) * 100)}%</span>
                   </div>
                   <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
-                    <div 
+                    <div
                       className="h-full bg-gradient-to-r from-blue-500 to-green-500 rounded-full transition-all duration-500"
-                      style={{width: `${(getStatistics().completedRooms / (getStatistics().totalRoomsInEstablishment || 1)) * 100}%`}}
+                      style={{width: `${(getStatistics().completedRooms / (getStatistics().totalTodos || 1)) * 100}%`}}
                     ></div>
                   </div>
                 </div>
