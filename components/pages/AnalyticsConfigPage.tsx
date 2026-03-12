@@ -36,6 +36,8 @@ const SOURCE_COLORS: Record<string, { bg: string; text: string; label: string }>
   rooms:             { bg: 'bg-green-100',  text: 'text-green-700',  label: 'Chambres' },
   maintenance_tasks: { bg: 'bg-amber-100',  text: 'text-amber-700',  label: 'Maintenance' },
   operateurs_sociaux:{ bg: 'bg-purple-100', text: 'text-purple-700', label: 'Opérateurs' },
+  factures:          { bg: 'bg-teal-100',   text: 'text-teal-700',   label: 'Factures' },
+  paiements:         { bg: 'bg-cyan-100',   text: 'text-cyan-700',   label: 'Paiements' },
 };
 
 function SourceBadge({ source }: { source: string }) {

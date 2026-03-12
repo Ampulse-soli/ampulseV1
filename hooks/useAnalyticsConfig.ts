@@ -105,9 +105,54 @@ export const DEFAULT_BLOCKS: AnalyticsBlock[] = [
     enabled: true,
     order: 9,
   },
+  {
+    id: 'compta_kpi',
+    label: 'KPIs comptabilité',
+    section: 'Comptabilité',
+    source: 'factures, paiements',
+    type: 'kpi',
+    enabled: true,
+    order: 10,
+  },
+  {
+    id: 'compta_ca_timeline',
+    label: 'Chiffre d\'affaires dans le temps',
+    section: 'Comptabilité',
+    source: 'factures',
+    type: 'area_chart',
+    enabled: true,
+    order: 11,
+  },
+  {
+    id: 'compta_statut_factures',
+    label: 'Factures par statut',
+    section: 'Comptabilité',
+    source: 'factures',
+    type: 'pie_chart',
+    enabled: true,
+    order: 12,
+  },
+  {
+    id: 'compta_paiements_moyen',
+    label: 'Paiements par moyen',
+    section: 'Comptabilité',
+    source: 'paiements',
+    type: 'bar_chart',
+    enabled: true,
+    order: 13,
+  },
+  {
+    id: 'compta_factures_recentes',
+    label: 'Factures récentes',
+    section: 'Comptabilité',
+    source: 'factures',
+    type: 'table',
+    enabled: true,
+    order: 14,
+  },
 ];
 
-const STORAGE_KEY = 'soliReserve_analyticsConfig_v1';
+const STORAGE_KEY = 'soliReserve_analyticsConfig_v2';
 
 function loadFromStorage(): AnalyticsBlock[] {
   if (typeof window === 'undefined') return DEFAULT_BLOCKS;

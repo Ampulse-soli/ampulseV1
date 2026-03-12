@@ -701,6 +701,181 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
           </Card>
         </section>}
 
+        {/* ─── Comptabilité ─── */}
+        {(isEnabled('compta_kpi') || isEnabled('compta_ca_timeline') || isEnabled('compta_statut_factures') || isEnabled('compta_paiements_moyen') || isEnabled('compta_factures_recentes')) && <section>
+          <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Comptabilité</h2>
+
+          {/* KPIs comptabilité */}
+          {isEnabled('compta_kpi') && <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            {[
+              { label: "Chiffre d'affaires", value: `${Math.round(current.kpis.chiffreAffaires).toLocaleString('fr-FR')} €`, sub: `${current.kpis.totalFactures} factures`, color: 'text-teal-600', bg: 'bg-teal-50' },
+              { label: 'Encaissé', value: `${Math.round(current.kpis.montantEncaisse).toLocaleString('fr-FR')} €`, sub: `${current.kpis.facturesPayees} payées`, color: 'text-green-600', bg: 'bg-green-50' },
+              { label: 'Restant dû', value: `${Math.round(current.kpis.montantRestant).toLocaleString('fr-FR')} €`, sub: `${current.kpis.facturesEnRetard} en retard`, color: 'text-red-600', bg: 'bg-red-50' },
+              { label: 'En attente', value: String(current.kpis.facturesEnAttente), sub: 'factures à encaisser', color: 'text-amber-600', bg: 'bg-amber-50' },
+            ].map(item => (
+              <Card key={item.label}>
+                <CardContent className="p-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-xs text-gray-500">{item.label}</p>
+                    <p className={`text-2xl font-bold ${item.color}`}>{item.value}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{item.sub}</p>
+                  </div>
+                  <div className={`p-3 rounded-xl flex-shrink-0 ${item.bg}`}>
+                    <BarChart3 className={`h-6 w-6 ${item.color}`} />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>}
+
+          {/* CA + Statut factures */}
+          {(isEnabled('compta_ca_timeline') || isEnabled('compta_statut_factures')) && <div className={`grid grid-cols-1 gap-6 mb-6 ${isEnabled('compta_ca_timeline') && isEnabled('compta_statut_factures') ? 'lg:grid-cols-3' : ''}`}>
+            {isEnabled('compta_ca_timeline') && <Card className={isEnabled('compta_statut_factures') ? 'lg:col-span-2' : ''}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold text-gray-700">Chiffre d'affaires ({periodDays}j)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {loading ? <div className="h-56 bg-gray-100 animate-pulse rounded" /> :
+                  current.facturesByDay.every(d => d.ca === 0) ? <div className="h-56 flex items-center justify-center text-gray-400 text-sm">Aucune donnée</div> : (
+                    <ResponsiveContainer width="100%" height={220}>
+                      <AreaChart data={current.facturesByDay} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
+                        <defs>
+                          <linearGradient id="gradCA" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#14B8A6" stopOpacity={0.25} />
+                            <stop offset="95%" stopColor="#14B8A6" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="gradEnc" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#10B981" stopOpacity={0.2} />
+                            <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
+                        <XAxis dataKey="date" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
+                        <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `${v}€`} />
+                        <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v: number) => `${v.toLocaleString('fr-FR')} €`} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Area type="monotone" dataKey="ca" name="CA (TTC)" stroke="#14B8A6" fill="url(#gradCA)" strokeWidth={2} />
+                        <Area type="monotone" dataKey="encaisse" name="Encaissé" stroke="#10B981" fill="url(#gradEnc)" strokeWidth={1.5} strokeDasharray="4 2" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+              </CardContent>
+            </Card>}
+
+            {isEnabled('compta_statut_factures') && <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold text-gray-700">Factures par statut</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {loading ? <div className="h-56 bg-gray-100 animate-pulse rounded" /> :
+                  current.facturesByStatut.length === 0 ? <div className="h-56 flex items-center justify-center text-gray-400 text-sm">Aucune donnée</div> : (
+                    <>
+                      <ResponsiveContainer width="100%" height={150}>
+                        <PieChart>
+                          <Pie data={current.facturesByStatut} cx="50%" cy="50%" innerRadius={42} outerRadius={68} paddingAngle={2} dataKey="value">
+                            {current.facturesByStatut.map((e, i) => <Cell key={i} fill={e.color} />)}
+                          </Pie>
+                          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="mt-2 space-y-1">
+                        {current.facturesByStatut.map(s => (
+                          <div key={s.name} className="flex items-center justify-between text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ background: s.color }} />
+                              <span className="text-gray-600">{s.name}</span>
+                            </div>
+                            <span className="font-semibold">{s.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+              </CardContent>
+            </Card>}
+          </div>}
+
+          {/* Paiements par moyen */}
+          {isEnabled('compta_paiements_moyen') && <Card className="mb-6">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold text-gray-700">Paiements par moyen</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {loading ? <div className="h-48 bg-gray-100 animate-pulse rounded" /> :
+                current.paiementsByMoyen.length === 0 ? <div className="h-48 flex items-center justify-center text-gray-400 text-sm">Aucune donnée</div> : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={current.paiementsByMoyen} layout="vertical" margin={{ top: 5, right: 60, left: 90, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
+                      <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={v => `${v}€`} />
+                      <YAxis dataKey="moyen" type="category" tick={{ fontSize: 11 }} width={90} />
+                      <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} formatter={(v: number) => `${v.toLocaleString('fr-FR')} €`} />
+                      <Bar dataKey="montant" name="Montant (€)" fill="#14B8A6" radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+            </CardContent>
+          </Card>}
+
+          {/* Factures récentes */}
+          {isEnabled('compta_factures_recentes') && <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold text-gray-700">Factures récentes</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loading ? (
+                <div className="p-4 space-y-2">{[...Array(5)].map((_, i) => <div key={i} className="h-10 bg-gray-100 animate-pulse rounded" />)}</div>
+              ) : current.recentFactures.length === 0 ? (
+                <div className="p-8 text-center text-gray-400 text-sm">Aucune facture</div>
+              ) : (
+                <div className="overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-gray-50">
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Numéro</th>
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Client</th>
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Émission</th>
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Montant TTC</th>
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Encaissé</th>
+                        <th className="px-4 py-3 text-left font-medium text-gray-500 text-xs">Statut</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {current.recentFactures.map(f => {
+                        const statutStyle: Record<string, string> = {
+                          payee: 'bg-green-100 text-green-700',
+                          envoyee: 'bg-blue-100 text-blue-700',
+                          brouillon: 'bg-gray-100 text-gray-600',
+                          partiellement_payee: 'bg-amber-100 text-amber-700',
+                          en_retard: 'bg-red-100 text-red-700',
+                          annulee: 'bg-gray-100 text-gray-500',
+                        };
+                        const statutLabel: Record<string, string> = {
+                          payee: 'Payée', envoyee: 'Envoyée', brouillon: 'Brouillon',
+                          partiellement_payee: 'Partielle', en_retard: 'En retard', annulee: 'Annulée',
+                        };
+                        return (
+                          <tr key={f.id} className="border-b last:border-0 hover:bg-gray-50">
+                            <td className="px-4 py-2 font-mono text-xs text-gray-700">{f.numero}</td>
+                            <td className="px-4 py-2 text-gray-700 truncate max-w-[140px]">{f.clientNom}</td>
+                            <td className="px-4 py-2 text-gray-500 text-xs">{f.dateEmission}</td>
+                            <td className="px-4 py-2 font-semibold">{f.montantTtc.toLocaleString('fr-FR')} €</td>
+                            <td className="px-4 py-2 text-green-700">{f.montantPaye.toLocaleString('fr-FR')} €</td>
+                            <td className="px-4 py-2">
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statutStyle[f.statut] || 'bg-gray-100 text-gray-600'}`}>
+                                {statutLabel[f.statut] || f.statut}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>}
+        </section>}
+
       </div>{/* end contentRef */}
     </div>
   );
