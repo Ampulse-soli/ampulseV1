@@ -107,9 +107,9 @@ const MOYENS_PAIEMENT = [
 export default function ComptabilitePage({
   hotels,
   selectedHotelId,
-  activeSubTab = 'comptabilite-exports',
+  activeSubTab = 'comptabilite-journaux',
 }: ComptabilitePageProps) {
-  const [activeTab, setActiveTab] = useState(activeSubTab || 'comptabilite-exports');
+  const [activeTab, setActiveTab] = useState(activeSubTab || 'comptabilite-journaux');
 
   useEffect(() => {
     if (activeSubTab) setActiveTab(activeSubTab);
@@ -153,6 +153,9 @@ export default function ComptabilitePage({
       <div className="bg-white border-b border-gray-200 px-6">
         <nav className="flex gap-1 overflow-x-auto">
           {[
+            { id: 'comptabilite-journaux', label: 'Journaux', icon: FileText },
+            { id: 'comptabilite-facturation-paiements', label: 'Facturation', icon: Receipt },
+            { id: 'comptabilite-analytique', label: 'Analytique', icon: BarChart3 },
             { id: 'comptabilite-exports', label: 'Exports', icon: Download },
             { id: 'comptabilite-tva-taxes', label: 'TVA & Taxes', icon: Calculator },
             { id: 'comptabilite-clients', label: 'Clients', icon: Users },
@@ -175,6 +178,9 @@ export default function ComptabilitePage({
 
       {/* Contenu */}
       <div className="flex-1 overflow-y-auto p-6">
+        {activeTab === 'comptabilite-journaux' && <JournauxSection hotelId={hotelId} />}
+        {activeTab === 'comptabilite-facturation-paiements' && <FacturationSection hotelId={hotelId} hotels={hotels} />}
+        {activeTab === 'comptabilite-analytique' && <AnalytiqueSection hotelId={hotelId} />}
         {activeTab === 'comptabilite-exports' && <ExportsSection hotelId={hotelId} />}
         {activeTab === 'comptabilite-tva-taxes' && <TVATaxesSection hotelId={hotelId} />}
         {activeTab === 'comptabilite-clients' && <ClientsComptaSection hotelId={hotelId} />}

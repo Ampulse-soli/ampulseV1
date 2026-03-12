@@ -130,6 +130,9 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
       alwaysVisible: true,
       hasSubmenu: true,
       submenu: [
+        { id: 'comptabilite-journaux', label: 'Journaux Comptables', icon: FileText },
+        { id: 'comptabilite-facturation-paiements', label: 'Facturation & Paiements', icon: Receipt },
+        { id: 'comptabilite-analytique', label: 'Comptabilité Analytique', icon: BarChart3 },
         { id: 'comptabilite-exports', label: 'Exports Comptables', icon: Download },
         { id: 'comptabilite-tva-taxes', label: 'TVA & Taxes', icon: Calculator }
       ]
