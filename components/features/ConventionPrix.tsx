@@ -281,36 +281,61 @@ const ConventionPrix = forwardRef<ConventionPrixRef, ConventionPrixProps>(
               />
             </div>
 
-            {/* Monthly Pricing Grid */}
-            <div className="space-y-2">
+            {/* Monthly Pricing Grid — compact 12 cols */}
+            <div className="space-y-1">
               <Label className="text-sm font-medium">Tarifs mensuels (€)</Label>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-                {MONTHS.map(({ key, label, fullName }) => (
-                  <div key={key} className="space-y-1">
-                    <Label className="text-xs text-gray-600" title={fullName}>
-                      {label}
-                    </Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={categoryData.monthlyPrices[key as keyof MonthlyPrice] || ''}
-                      onChange={(e) => updateMonthlyPrice(
-                        categoryData.categoryId, 
-                        key, 
-                        parseFloat(e.target.value) || 0
-                      )}
-                      placeholder="--"
-                      disabled={disabled}
-                      className="text-sm"
-                    />
-                  </div>
-                ))}
+              <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                {MONTHS.map(({ key, label, fullName }) => {
+                  const hasValue = !!categoryData.monthlyPrices[key as keyof MonthlyPrice];
+                  return (
+                    <div key={key} className="flex flex-col items-center gap-0.5">
+                      <span
+                        className={`text-[10px] font-medium leading-none ${hasValue ? 'text-blue-600' : 'text-gray-400'}`}
+                        title={fullName}
+                      >
+                        {label}
+                      </span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={categoryData.monthlyPrices[key as keyof MonthlyPrice] || ''}
+                        onChange={(e) => updateMonthlyPrice(
+                          categoryData.categoryId,
+                          key,
+                          parseFloat(e.target.value) || 0
+                        )}
+                        placeholder="—"
+                        disabled={disabled}
+                        className="h-7 px-1 text-xs text-center w-full"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Résumé compact en ligne */}
+            <div className="bg-blue-50 rounded px-2 py-1.5">
+              <div className="grid grid-cols-6 sm:grid-cols-12 gap-x-1 gap-y-0.5">
+                {MONTHS.map(({ key, label }) => {
+                  const price = categoryData.monthlyPrices[key as keyof MonthlyPrice];
+                  const display = price ?? categoryData.defaultPrice ?? 0;
+                  const isCustom = !!price;
+                  return (
+                    <div key={key} className="flex flex-col items-center leading-tight">
+                      <span className="text-[9px] text-blue-400 font-medium">{label}</span>
+                      <span className={`text-[10px] font-semibold ${isCustom ? 'text-blue-700' : 'text-blue-400'}`}>
+                        {display}€
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {/* Conditions */}
-            <div className="space-y-2">
+            <div className="space-y-1">
               <Label className="text-sm font-medium">Conditions spéciales</Label>
               <Textarea
                 value={categoryData.conditions || ''}
@@ -320,24 +345,6 @@ const ConventionPrix = forwardRef<ConventionPrixRef, ConventionPrixProps>(
                 disabled={disabled}
                 className="text-sm"
               />
-            </div>
-
-            {/* Price Summary */}
-            <div className="bg-blue-50 p-3 rounded-lg">
-              <p className="text-sm font-medium text-blue-800 mb-1">Résumé des tarifs</p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-blue-700">
-                {MONTHS.map(({ key, label }) => {
-                  const price = categoryData.monthlyPrices[key as keyof MonthlyPrice];
-                  return (
-                    <div key={key} className="flex justify-between">
-                      <span>{label}:</span>
-                      <span className="font-medium">
-                        {price ? `${price}€` : `${categoryData.defaultPrice || 0}€`}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </CardContent>
         </Card>
