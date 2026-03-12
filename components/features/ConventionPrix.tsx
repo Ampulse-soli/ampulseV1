@@ -1,12 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Card } from '../ui/card';
 import { Input } from '../ui/input';
-import { Label } from '../ui/label';
 import { Button } from '../ui/button';
-import { Textarea } from '../ui/textarea';
-import { Calculator, Euro, Calendar, RotateCcw, Save } from 'lucide-react';
+import { Euro, Calendar, RotateCcw, Save, Calculator } from 'lucide-react';
 import { useRoomCategories } from '@/hooks/useSupabase';
 
 interface MonthlyPrice {
@@ -127,14 +125,6 @@ const ConventionPrix = forwardRef<ConventionPrixRef, ConventionPrixProps>(
     ));
   };
 
-  const updateConditions = (categoryId: string, conditions: string) => {
-    setPricingData(prev => prev.map(item => 
-      item.categoryId === categoryId 
-        ? { ...item, conditions }
-        : item
-    ));
-  };
-
   const applyDefaultToAllMonths = (categoryId: string) => {
     const categoryData = pricingData.find(item => item.categoryId === categoryId);
     if (!categoryData) return;
@@ -181,143 +171,117 @@ const ConventionPrix = forwardRef<ConventionPrixRef, ConventionPrixProps>(
 
   if (categoriesLoading) {
     return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            <span className="ml-3 text-gray-600">Chargement des catégories...</span>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex items-center gap-2 py-3 text-sm text-gray-500">
+        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+        Chargement des catégories...
+      </div>
     );
   }
 
   if (!roomCategories || roomCategories.length === 0) {
     return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="text-center py-8">
-            <Calculator className="h-12 w-12 mx-auto text-gray-400 mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Aucune catégorie de chambre</h3>
-            <p className="text-gray-600">
-              Veuillez d'abord créer des catégories de chambres pour définir les conventions de prix.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex items-center gap-2 py-3 text-sm text-gray-500">
+        <Calculator className="h-4 w-4 text-gray-400" />
+        Aucune catégorie de chambre configurée.
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Euro className="h-5 w-5 text-green-600" />
-                Convention de prix mensuelle
-              </CardTitle>
-              <p className="text-sm text-gray-600 mt-1">
-                Définissez les tarifs par catégorie de chambre pour chaque mois de l'année
-              </p>
-            </div>
-            {onSave && showSaveButton && (
-              <Button onClick={handleSave} disabled={disabled} className="flex items-center gap-2">
-                <Save className="h-4 w-4" />
-                Sauvegarder
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-      </Card>
+    <div className="space-y-2">
+      {/* Header */}
+      <div className="flex items-center justify-between px-1">
+        <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+          <Euro className="h-4 w-4 text-green-600" />
+          Convention de prix mensuelle
+        </span>
+        {onSave && showSaveButton && (
+          <Button onClick={handleSave} disabled={disabled} size="sm" className="flex items-center gap-1.5 h-7 text-xs">
+            <Save className="h-3 w-3" />
+            Sauvegarder
+          </Button>
+        )}
+      </div>
 
       {pricingData.map((categoryData) => (
-        <Card key={categoryData.categoryId}>
-          <CardHeader>
-            <CardTitle className="text-lg text-blue-700">
-              {categoryData.categoryName}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Default Price */}
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <div className="flex items-center justify-between mb-3">
-                <Label className="text-sm font-medium">Prix par défaut (€)</Label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => applyDefaultToAllMonths(categoryData.categoryId)}
-                    disabled={disabled}
-                    className="text-xs"
-                  >
-                    <Calendar className="h-3 w-3 mr-1" />
-                    Appliquer à tous les mois
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => clearAllPrices(categoryData.categoryId)}
-                    disabled={disabled}
-                    className="text-xs"
-                  >
-                    <RotateCcw className="h-3 w-3 mr-1" />
-                    Vider tous
-                  </Button>
-                </div>
+        <Card key={categoryData.categoryId} className="overflow-hidden">
+          <div className="px-3 py-2 space-y-2">
+            {/* Category title + default price inline */}
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-semibold text-blue-700 w-32 shrink-0">
+                {categoryData.categoryName}
+              </span>
+              <div className="flex items-center gap-1.5 flex-1">
+                <span className="text-xs text-gray-500 whitespace-nowrap">Défaut&nbsp;(€)</span>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={categoryData.defaultPrice || ''}
+                  onChange={(e) => updateDefaultPrice(categoryData.categoryId, parseFloat(e.target.value) || 0)}
+                  placeholder="0"
+                  disabled={disabled}
+                  className="h-7 w-20 px-2 text-xs text-center"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => applyDefaultToAllMonths(categoryData.categoryId)}
+                  disabled={disabled}
+                  className="h-7 px-2 text-xs"
+                  title="Appliquer à tous les mois"
+                >
+                  <Calendar className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => clearAllPrices(categoryData.categoryId)}
+                  disabled={disabled}
+                  className="h-7 px-2 text-xs"
+                  title="Vider tous les mois"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
               </div>
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={categoryData.defaultPrice || ''}
-                onChange={(e) => updateDefaultPrice(categoryData.categoryId, parseFloat(e.target.value) || 0)}
-                placeholder="Prix par défaut"
-                disabled={disabled}
-                className="w-full"
-              />
             </div>
 
             {/* Monthly Pricing Grid — compact 12 cols */}
-            <div className="space-y-1">
-              <Label className="text-sm font-medium">Tarifs mensuels (€)</Label>
-              <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
-                {MONTHS.map(({ key, label, fullName }) => {
-                  const hasValue = !!categoryData.monthlyPrices[key as keyof MonthlyPrice];
-                  return (
-                    <div key={key} className="flex flex-col items-center gap-0.5">
-                      <span
-                        className={`text-[10px] font-medium leading-none ${hasValue ? 'text-blue-600' : 'text-gray-400'}`}
-                        title={fullName}
-                      >
-                        {label}
-                      </span>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={categoryData.monthlyPrices[key as keyof MonthlyPrice] || ''}
-                        onChange={(e) => updateMonthlyPrice(
-                          categoryData.categoryId,
-                          key,
-                          parseFloat(e.target.value) || 0
-                        )}
-                        placeholder="—"
-                        disabled={disabled}
-                        className="h-7 px-1 text-xs text-center w-full"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+              {MONTHS.map(({ key, label, fullName }) => {
+                const hasValue = !!categoryData.monthlyPrices[key as keyof MonthlyPrice];
+                return (
+                  <div key={key} className="flex flex-col items-center gap-0.5">
+                    <span
+                      className={`text-[10px] font-medium leading-none ${hasValue ? 'text-blue-600' : 'text-gray-400'}`}
+                      title={fullName}
+                    >
+                      {label}
+                    </span>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={categoryData.monthlyPrices[key as keyof MonthlyPrice] || ''}
+                      onChange={(e) => updateMonthlyPrice(
+                        categoryData.categoryId,
+                        key,
+                        parseFloat(e.target.value) || 0
+                      )}
+                      placeholder="—"
+                      disabled={disabled}
+                      className="h-7 px-1 text-xs text-center w-full"
+                    />
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Résumé compact en ligne */}
-            <div className="bg-blue-50 rounded px-2 py-1.5">
-              <div className="grid grid-cols-6 sm:grid-cols-12 gap-x-1 gap-y-0.5">
+            {/* Résumé compact */}
+            <div className="bg-blue-50 rounded px-2 py-1">
+              <div className="grid grid-cols-6 sm:grid-cols-12 gap-x-1">
                 {MONTHS.map(({ key, label }) => {
                   const price = categoryData.monthlyPrices[key as keyof MonthlyPrice];
                   const display = price ?? categoryData.defaultPrice ?? 0;
@@ -333,20 +297,7 @@ const ConventionPrix = forwardRef<ConventionPrixRef, ConventionPrixProps>(
                 })}
               </div>
             </div>
-
-            {/* Conditions */}
-            <div className="space-y-1">
-              <Label className="text-sm font-medium">Conditions spéciales</Label>
-              <Textarea
-                value={categoryData.conditions || ''}
-                onChange={(e) => updateConditions(categoryData.categoryId, e.target.value)}
-                placeholder="Conditions particulières pour cette catégorie..."
-                rows={2}
-                disabled={disabled}
-                className="text-sm"
-              />
-            </div>
-          </CardContent>
+          </div>
         </Card>
       ))}
     </div>
