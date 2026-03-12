@@ -521,11 +521,11 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
         /* Custom scrollbar styles for calendar grid */
         .custom-scrollbar-calendar {
           scrollbar-width: auto;
-          scrollbar-color: #64748b #f1f5f9;
+          scrollbar-color: #94a3b8 #e2e8f0;
         }
         .custom-scrollbar-calendar::-webkit-scrollbar {
-          width: 12px;
-          height: 12px;
+          width: 14px;
+          height: 14px;
         }
         .custom-scrollbar-calendar::-webkit-scrollbar-track {
           background: #f1f5f9;
@@ -707,7 +707,7 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
                 <div className="w-full border border-gray-200 rounded-lg overflow-hidden shadow-inner">
                   {/* Conteneur unique avec scroll horizontal ET vertical */}
                   <div
-                    className="overflow-auto max-h-[450px] custom-scrollbar-calendar"
+                    className="overflow-scroll max-h-[450px] custom-scrollbar-calendar"
                     style={{ maxHeight: '450px' }}
                   >
                     {/* Conteneur avec largeur minimale pour forcer le scroll horizontal */}
