@@ -1,13 +1,22 @@
 import { Reservation, Hotel, OperateurSocial, DocumentTemplate } from '../types/index';
 
-// Temporary stub functions - to be replaced with proper data fetching
-const getSyntheticUserData = (nom: string, prenom: string) => null;
-const getSyntheticHotelData = (nom: string) => null;
-const getSyntheticOperateurData = (organisation: string) => null;
-const getOccupantsForReservation = (id: number) => [];
-const getComplementaryInfo = (id: number) => '';
-const getProlongationMotif = (id: number) => '';
-const getFinPriseChargeMotif = (id: number) => '';
+export interface UsagerData {
+  id: number;
+  nom: string;
+  prenom: string;
+  dateNaissance?: string | null;
+  lieuNaissance?: string | null;
+  nationalite?: string | null;
+  telephone?: string | null;
+  email?: string | null;
+}
+
+export interface IndividuData {
+  nom: string;
+  prenom: string;
+  relation?: string | null;
+  isChefFamille: boolean;
+}
 
 export interface ReservationData {
   reservation: Reservation;
@@ -18,6 +27,8 @@ export interface ReservationData {
     type: string;
     prix: number;
   };
+  usagerData?: UsagerData;
+  individusData?: IndividuData[];
 }
 
 export interface PDFVariableMapping {
@@ -33,7 +44,7 @@ export class ReservationToPDFMapper {
     template: DocumentTemplate
   ): PDFVariableMapping {
     console.log('mapReservationToVariables - Input:', { reservationData, template });
-    const { reservation, hotel, operateur, chambre } = reservationData;
+    const { reservation, hotel, operateur, chambre, usagerData } = reservationData;
     const variables: PDFVariableMapping = {};
 
     // Variables communes pour tous les templates
@@ -56,46 +67,52 @@ export class ReservationToPDFMapper {
       variables['adresse_hotel'] = `${hotel.adresse}, ${hotel.codePostal} ${hotel.ville}`;
       variables['nom_etablissement'] = hotel.nom;
       variables['adresse_etablissement'] = `${hotel.adresse}, ${hotel.codePostal} ${hotel.ville}`;
-      variables['telephone_etablissement'] = hotel.telephone;
-      variables['email_etablissement'] = hotel.email;
-      
-      // Données synthétiques de l'hôtel
-      const syntheticHotel = getSyntheticHotelData(hotel.nom);
-      if (syntheticHotel) {
-        variables['siret_etablissement'] = syntheticHotel.siret;
-        variables['tva_etablissement'] = syntheticHotel.tvaIntracommunautaire;
-        variables['directeur_etablissement'] = syntheticHotel.directeur;
-        variables['telephone_directeur'] = syntheticHotel.telephoneDirecteur;
-        variables['email_directeur'] = syntheticHotel.emailDirecteur;
-        variables['capacite_etablissement'] = syntheticHotel.capacite.toString();
-      }
+      variables['telephone_etablissement'] = hotel.telephone || '';
+      variables['email_etablissement'] = hotel.email || '';
+      variables['siret_etablissement'] = hotel.siret || 'À compléter';
+      variables['tva_etablissement'] = hotel.tvaIntracommunautaire || 'À compléter';
+      variables['directeur_etablissement'] = hotel.directeur || hotel.gestionnaire || 'À compléter';
+      variables['telephone_directeur'] = hotel.telephoneDirecteur || hotel.telephone || '';
+      variables['email_directeur'] = hotel.emailDirecteur || hotel.email || '';
+      variables['capacite_etablissement'] = hotel.capacite?.toString() || hotel.chambresTotal?.toString() || '';
+      variables['iban'] = hotel.iban || 'À compléter';
+      variables['bic'] = hotel.bic || 'À compléter';
     }
 
     // Variables de la chambre
     if (chambre) {
       variables['numero_chambre'] = chambre.numero;
-      variables['type_chambre'] = chambre.type;
+      variables['type_chambre'] = chambre.type || 'Standard';
       variables['prix_chambre'] = chambre.prix.toFixed(2);
     }
 
     // Variables de l'opérateur social
+    const prescripteurTexte = (reservation as any).prescripteur || '';
     if (operateur) {
       variables['nom_prescripteur'] = `${operateur.prenom} ${operateur.nom}`;
       variables['organisme_prescripteur'] = operateur.organisation;
-      variables['telephone_prescripteur'] = operateur.telephone;
-      variables['email_prescripteur'] = operateur.email;
-      
-      // Données synthétiques de l'opérateur
-      const syntheticOperateur = getSyntheticOperateurData(operateur.organisation);
-      if (syntheticOperateur) {
-        variables['siret_prescripteur'] = syntheticOperateur.siret;
-        variables['adresse_prescripteur'] = syntheticOperateur.adresse;
-        variables['responsable_prescripteur'] = syntheticOperateur.responsable;
-        variables['telephone_responsable'] = syntheticOperateur.telephoneResponsable;
-        variables['email_responsable'] = syntheticOperateur.emailResponsable;
-        variables['agrement_prescripteur'] = syntheticOperateur.agrement;
-        variables['date_agrement'] = syntheticOperateur.dateAgrement;
-      }
+      variables['telephone_prescripteur'] = operateur.telephone || '';
+      variables['email_prescripteur'] = operateur.email || '';
+      variables['siret_prescripteur'] = operateur.siret || 'À compléter';
+      variables['adresse_prescripteur'] = operateur.adresse || 'À compléter';
+      variables['responsable_prescripteur'] = operateur.responsable || `${operateur.prenom} ${operateur.nom}`;
+      variables['telephone_responsable'] = operateur.telephoneResponsable || operateur.telephone || '';
+      variables['email_responsable'] = operateur.emailResponsable || operateur.email || '';
+      variables['agrement_prescripteur'] = operateur.agrement || 'À compléter';
+      variables['date_agrement'] = operateur.dateAgrement || 'À compléter';
+    } else if (prescripteurTexte) {
+      // Fallback : utiliser le champ texte prescripteur si l'objet opérateur n'est pas disponible
+      variables['nom_prescripteur'] = prescripteurTexte;
+      variables['organisme_prescripteur'] = prescripteurTexte;
+      variables['telephone_prescripteur'] = 'À compléter';
+      variables['email_prescripteur'] = 'À compléter';
+      variables['siret_prescripteur'] = 'À compléter';
+      variables['adresse_prescripteur'] = 'À compléter';
+      variables['responsable_prescripteur'] = prescripteurTexte;
+      variables['telephone_responsable'] = 'À compléter';
+      variables['email_responsable'] = 'À compléter';
+      variables['agrement_prescripteur'] = 'À compléter';
+      variables['date_agrement'] = 'À compléter';
     }
 
     // Mapping spécifique selon le type de template
@@ -116,7 +133,7 @@ export class ReservationToPDFMapper {
       default:
         result = variables;
     }
-    
+
     console.log('mapReservationToVariables - Result:', result);
     return result;
   }
@@ -128,55 +145,62 @@ export class ReservationToPDFMapper {
     reservationData: ReservationData,
     baseVariables: PDFVariableMapping
   ): PDFVariableMapping {
-    const { reservation, hotel } = reservationData;
+    const { reservation, operateur, usagerData, individusData } = reservationData;
     const variables = { ...baseVariables };
 
-    // Variables spécifiques aux bons de réservation
     variables['numero_bon'] = `BR-${reservation.id.toString().padStart(6, '0')}`;
-    
-    // Données synthétiques de l'usager
+
+    // Données du bénéficiaire depuis la base de données
     const usagerParts = reservation.usager.split(' ');
-    const nomUsager = usagerParts[0] || '';
-    const prenomUsager = usagerParts[1] || '';
-    const syntheticUser = getSyntheticUserData(nomUsager, prenomUsager);
-    
-    variables['nom_beneficiaire'] = nomUsager;
-    variables['prenom_beneficiaire'] = prenomUsager;
-    variables['date_naissance'] = syntheticUser?.dateNaissance || '01/01/1980';
-    variables['adresse_beneficiaire'] = syntheticUser?.adresse || 'Adresse à compléter';
-    variables['telephone_beneficiaire'] = syntheticUser?.telephone || 'Téléphone à compléter';
-    variables['email_beneficiaire'] = syntheticUser?.email || '';
-    variables['numero_secu'] = syntheticUser?.numeroSecu || '';
-    variables['situation_familiale'] = syntheticUser?.situationFamiliale || 'Célibataire';
-    variables['nombre_enfants'] = syntheticUser?.nombreEnfants?.toString() || '0';
-    variables['revenus'] = syntheticUser?.revenus?.toString() || '0';
-    variables['prestations'] = syntheticUser?.prestations?.join(', ') || '';
-    
+    variables['nom_beneficiaire'] = usagerData?.nom || usagerParts[0] || '';
+    variables['prenom_beneficiaire'] = usagerData?.prenom || usagerParts.slice(1).join(' ') || '';
+    variables['date_naissance'] = usagerData?.dateNaissance
+      ? this.formatDate(usagerData.dateNaissance)
+      : 'À compléter';
+    variables['lieu_naissance'] = usagerData?.lieuNaissance || 'À compléter';
+    variables['nationalite'] = usagerData?.nationalite || 'À compléter';
+    variables['adresse_beneficiaire'] = 'À compléter';
+    variables['telephone_beneficiaire'] = usagerData?.telephone || 'À compléter';
+    variables['email_beneficiaire'] = usagerData?.email || '';
+    variables['numero_secu'] = '';
+    variables['situation_familiale'] = 'À compléter';
+    variables['nombre_enfants'] = individusData
+      ? individusData.filter(i => i.relation === 'Enfant').length.toString()
+      : '0';
+    variables['revenus'] = '0';
+    variables['prestations'] = '';
+
     variables['prise_charge'] = variables['total'];
     variables['reste_charge'] = '0.00';
     variables['conditions_particulieres'] = 'Conditions standard';
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
-    // Variables pour le bon de confirmation VSP
-    variables['nom_destinataire'] = 'SAMUSOCIAL DE PARIS';
-    variables['numero_marche'] = '2024-SSP-DELTA';
-    variables['tva_intracommunautaire'] = 'FR92187509013';
-    variables['service_destinataire'] = 'Service Comptabilité Hôtel';
-    variables['adresse_destinataire'] = '15 rue Jean Baptiste Berlier 75013 Paris';
-    variables['email_destinataire'] = 'coordination-reservations.phrh@samusocial-75.fr';
+    // Variables destinataire — depuis les données réelles de l'opérateur
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['numero_marche'] = 'À compléter';
+    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
+    variables['email_destinataire'] = operateur?.email || 'À compléter';
     variables['date_debut'] = this.formatDateLong(reservation.dateArrivee);
     variables['date_fin'] = this.formatDateLong(reservation.dateDepart);
-    variables['nombre_personnes'] = syntheticUser?.nombreEnfants ? (syntheticUser.nombreEnfants + 1).toString() : '1';
-    
-    // Occupants basés sur les données synthétiques
-    const occupants = getOccupantsForReservation(reservation.id);
-    variables['chef_famille'] = occupants[0] || reservation.usager;
-    variables['occupant_1'] = occupants[1] || '';
-    variables['occupant_2'] = occupants[2] || '';
-    variables['occupant_3'] = occupants[3] || '';
-    
-    variables['informations_complementaires'] = getComplementaryInfo(reservation.id);
-    variables['cout_prestation'] = `${reservation.prix.toFixed(1)} Euro TTC`;
+
+    // Occupants depuis les données réelles de la base
+    const totalPersonnes = individusData ? individusData.length : 1;
+    variables['nombre_personnes'] = totalPersonnes.toString();
+
+    const chefFamille = individusData?.find(i => i.isChefFamille);
+    variables['chef_famille'] = chefFamille
+      ? `${chefFamille.prenom} ${chefFamille.nom}`
+      : reservation.usager;
+
+    const autresIndividus = individusData?.filter(i => !i.isChefFamille) || [];
+    variables['occupant_1'] = autresIndividus[0] ? `${autresIndividus[0].prenom} ${autresIndividus[0].nom}` : '';
+    variables['occupant_2'] = autresIndividus[1] ? `${autresIndividus[1].prenom} ${autresIndividus[1].nom}` : '';
+    variables['occupant_3'] = autresIndividus[2] ? `${autresIndividus[2].prenom} ${autresIndividus[2].nom}` : '';
+
+    variables['informations_complementaires'] = '';
+    variables['cout_prestation'] = `${reservation.prix.toFixed(2)} € TTC`;
 
     return variables;
   }
@@ -188,48 +212,45 @@ export class ReservationToPDFMapper {
     reservationData: ReservationData,
     baseVariables: PDFVariableMapping
   ): PDFVariableMapping {
-    const { reservation, hotel } = reservationData;
+    const { reservation, operateur, individusData } = reservationData;
     const variables = { ...baseVariables };
 
-    // Variables spécifiques aux prolongations
     variables['numero_prolongation'] = `PROL-${reservation.id.toString().padStart(6, '0')}`;
     variables['numero_bon_initial'] = `BR-${reservation.id.toString().padStart(6, '0')}`;
     variables['date_arrivee_initial'] = this.formatDate(reservation.dateArrivee);
     variables['date_depart_initial'] = this.formatDate(reservation.dateDepart);
     variables['nouvelle_date_depart'] = this.formatDate(reservation.dateDepart);
-    variables['nuits_supplementaires'] = '15';
-    variables['motif_prolongation'] = getProlongationMotif(reservation.id);
-    variables['total_supplement'] = (reservation.prix * 15).toFixed(2);
+    variables['nuits_supplementaires'] = reservation.duree.toString();
+    variables['motif_prolongation'] = 'À compléter';
+    variables['total_supplement'] = (reservation.prix * reservation.duree).toFixed(2);
     variables['prise_charge'] = variables['total_supplement'];
     variables['reste_charge'] = '0.00';
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
-    // Variables pour la prolongation VSP
-    variables['nom_destinataire'] = 'SAMUSOCIAL DE PARIS';
-    variables['numero_marche'] = '2024-SSP-DELTA';
-    variables['tva_intracommunautaire'] = 'FR92187509013';
-    variables['service_destinataire'] = 'Service Comptabilité Hôtel';
-    variables['adresse_destinataire'] = '15 rue Jean Baptiste Berlier 75013 Paris';
-    variables['email_destinataire'] = 'coordination-reservations.phrh@samusocial-75.fr';
+    // Variables destinataire — depuis les données réelles de l'opérateur
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['numero_marche'] = 'À compléter';
+    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
+    variables['email_destinataire'] = operateur?.email || 'À compléter';
     variables['date_debut'] = this.formatDateLong(reservation.dateArrivee);
     variables['date_fin'] = this.formatDateLong(reservation.dateDepart);
-    
-    // Données synthétiques de l'usager
-    const usagerParts = reservation.usager.split(' ');
-    const nomUsager = usagerParts[0] || '';
-    const prenomUsager = usagerParts[1] || '';
-    const syntheticUser = getSyntheticUserData(nomUsager, prenomUsager);
-    
-    variables['nombre_personnes'] = syntheticUser?.nombreEnfants ? (syntheticUser.nombreEnfants + 1).toString() : '1';
-    
-    // Occupants basés sur les données synthétiques
-    const occupants = getOccupantsForReservation(reservation.id);
-    variables['occupant_principal'] = occupants[0] || reservation.usager;
-    variables['occupant_2'] = occupants[1] || '';
-    variables['occupant_3'] = occupants[2] || '';
-    
-    variables['informations_complementaires'] = getComplementaryInfo(reservation.id);
-    variables['cout_prestation'] = `${(reservation.prix * reservation.duree).toFixed(1)} Euro TTC`;
+
+    const totalPersonnes = individusData ? individusData.length : 1;
+    variables['nombre_personnes'] = totalPersonnes.toString();
+
+    const chefFamille = individusData?.find(i => i.isChefFamille);
+    variables['occupant_principal'] = chefFamille
+      ? `${chefFamille.prenom} ${chefFamille.nom}`
+      : reservation.usager;
+
+    const autresIndividus = individusData?.filter(i => !i.isChefFamille) || [];
+    variables['occupant_2'] = autresIndividus[0] ? `${autresIndividus[0].prenom} ${autresIndividus[0].nom}` : '';
+    variables['occupant_3'] = autresIndividus[1] ? `${autresIndividus[1].prenom} ${autresIndividus[1].nom}` : '';
+
+    variables['informations_complementaires'] = '';
+    variables['cout_prestation'] = `${(reservation.prix * reservation.duree).toFixed(2)} € TTC`;
 
     return variables;
   }
@@ -241,48 +262,45 @@ export class ReservationToPDFMapper {
     reservationData: ReservationData,
     baseVariables: PDFVariableMapping
   ): PDFVariableMapping {
-    const { reservation, hotel } = reservationData;
+    const { reservation, operateur, individusData } = reservationData;
     const variables = { ...baseVariables };
 
-    // Variables spécifiques aux fins de prise en charge
     variables['numero_fin_charge'] = `FIN-${reservation.id.toString().padStart(6, '0')}`;
     variables['numero_bon_initial'] = `BR-${reservation.id.toString().padStart(6, '0')}`;
     variables['duree_totale'] = reservation.duree.toString();
-    variables['motif_fin_charge'] = getFinPriseChargeMotif(reservation.id);
+    variables['motif_fin_charge'] = 'À compléter';
     variables['total_facture'] = (reservation.prix * reservation.duree).toFixed(2);
     variables['total_prise_charge'] = variables['total_facture'];
     variables['reste_charge'] = '0.00';
     variables['montant_regle'] = '0.00';
     variables['solde'] = '0.00';
-    variables['observations'] = 'Séjour sans incident - Accompagnement social terminé avec succès';
+    variables['observations'] = 'À compléter';
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
-    // Variables pour la fin de prise en charge VSP
-    variables['nom_destinataire'] = 'SAMUSOCIAL DE PARIS';
-    variables['numero_marche'] = '2024-SSP-DELTA';
-    variables['tva_intracommunautaire'] = 'FR92187509013';
-    variables['service_destinataire'] = 'Service Comptabilité Hôtel';
-    variables['adresse_destinataire'] = '15 rue Jean Baptiste Berlier 75013 Paris';
-    variables['email_destinataire'] = 'coordination-reservations.phrh@samusocial-75.fr';
+    // Variables destinataire — depuis les données réelles de l'opérateur
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['numero_marche'] = 'À compléter';
+    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
+    variables['email_destinataire'] = operateur?.email || 'À compléter';
     variables['date_fin_prise_charge'] = this.formatDateLong(reservation.dateDepart);
-    
-    // Données synthétiques de l'usager
-    const usagerParts = reservation.usager.split(' ');
-    const nomUsager = usagerParts[0] || '';
-    const prenomUsager = usagerParts[1] || '';
-    const syntheticUser = getSyntheticUserData(nomUsager, prenomUsager);
-    
-    variables['nombre_personnes'] = syntheticUser?.nombreEnfants ? (syntheticUser.nombreEnfants + 1).toString() : '1';
-    
-    // Occupants basés sur les données synthétiques
-    const occupants = getOccupantsForReservation(reservation.id);
-    variables['chef_famille'] = occupants[0] || reservation.usager;
-    variables['occupant_1'] = occupants[1] || '';
-    variables['occupant_2'] = occupants[2] || '';
-    
+
+    const totalPersonnes = individusData ? individusData.length : 1;
+    variables['nombre_personnes'] = totalPersonnes.toString();
+
+    const chefFamille = individusData?.find(i => i.isChefFamille);
+    variables['chef_famille'] = chefFamille
+      ? `${chefFamille.prenom} ${chefFamille.nom}`
+      : reservation.usager;
+
+    const autresIndividus = individusData?.filter(i => !i.isChefFamille) || [];
+    variables['occupant_1'] = autresIndividus[0] ? `${autresIndividus[0].prenom} ${autresIndividus[0].nom}` : '';
+    variables['occupant_2'] = autresIndividus[1] ? `${autresIndividus[1].prenom} ${autresIndividus[1].nom}` : '';
+
     variables['date_limite_liberation'] = this.formatDateShort(reservation.dateDepart);
-    variables['informations_complementaires'] = getFinPriseChargeMotif(reservation.id);
-    variables['client_vsp'] = 'SAMUSOCIAL DE PARIS';
+    variables['informations_complementaires'] = 'À compléter';
+    variables['client_vsp'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
 
     return variables;
   }
@@ -294,60 +312,55 @@ export class ReservationToPDFMapper {
     reservationData: ReservationData,
     baseVariables: PDFVariableMapping
   ): PDFVariableMapping {
-    const { reservation, hotel, operateur } = reservationData;
+    const { reservation, hotel, operateur, usagerData } = reservationData;
     const variables = { ...baseVariables };
 
-    // Variables spécifiques aux factures
     const currentDate = new Date();
     const dueDate = new Date(currentDate.getTime() + 30 * 24 * 60 * 60 * 1000);
-    
+
     variables['numero_facture'] = `FAC-${currentDate.getFullYear()}-${reservation.id.toString().padStart(6, '0')}`;
-    variables['date_facture'] = currentDate.toLocaleDateString('fr-FR', { 
-      day: 'numeric', 
-      month: 'long', 
-      year: 'numeric' 
+    variables['date_facture'] = currentDate.toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
     });
-    variables['date_echeance'] = dueDate.toLocaleDateString('fr-FR', { 
-      day: 'numeric', 
-      month: 'long', 
-      year: 'numeric' 
+    variables['date_echeance'] = dueDate.toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
     });
-    variables['reference_client'] = `${currentDate.getFullYear()}-SSP-DELTA`;
-    variables['periode_facturation'] = currentDate.toLocaleDateString('fr-FR', { 
-      month: 'long', 
-      year: 'numeric' 
+    variables['reference_client'] = `${currentDate.getFullYear()}-${reservation.id.toString().padStart(4, '0')}`;
+    variables['periode_facturation'] = currentDate.toLocaleDateString('fr-FR', {
+      month: 'long',
+      year: 'numeric'
     });
 
-    // Informations destinataire (client facturé)
-    variables['nom_destinataire'] = 'SAMUSOCIAL DE PARIS';
-    variables['numero_marche'] = '2024-SSP-DELTA';
-    variables['tva_destinataire'] = 'FR92187509013';
-    variables['service_destinataire'] = 'Service Comptabilité Hôtel';
-    variables['adresse_destinataire'] = '15 rue Jean Baptiste Berlier 75013 Paris';
-    variables['email_destinataire'] = 'coordination-reservations.phrh@samusocial-75.fr';
+    // Informations destinataire depuis les données réelles de l'opérateur
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['numero_marche'] = 'À compléter';
+    variables['tva_destinataire'] = operateur?.siret || 'À compléter';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
+    variables['email_destinataire'] = operateur?.email || 'À compléter';
 
-    // Calculs financiers
-    const sousTotalHT = reservation.prix * reservation.duree;
-    const tva = sousTotalHT * 0.20; // 20% de TVA
-    const totalTTC = sousTotalHT + tva;
-    
+    // Calculs financiers (prix déjà TTC dans le système social)
+    const totalTTC = reservation.prix * reservation.duree;
+    const tvaRate = 0; // Hébergement social souvent exonéré de TVA
+    const tva = totalTTC * tvaRate;
+    const sousTotalHT = totalTTC - tva;
+
     variables['sous_total_ht'] = sousTotalHT.toFixed(2);
     variables['tva'] = tva.toFixed(2);
     variables['total_ttc'] = totalTTC.toFixed(2);
 
-    // Informations de paiement
+    // Informations de paiement depuis les données réelles de l'hôtel
     variables['mode_paiement'] = 'Virement bancaire';
-    variables['iban'] = 'FR76 XXXX XXXX XXXX XXXX XXXX XXX';
-    variables['bic'] = 'XXXXXXXX';
+    variables['iban'] = hotel?.iban || 'À compléter';
+    variables['bic'] = hotel?.bic || 'À compléter';
 
-    // Données synthétiques de l'usager pour les prestations
-    const usagerParts = reservation.usager.split(' ');
-    const nomUsager = usagerParts[0] || '';
-    const prenomUsager = usagerParts[1] || '';
-    const syntheticUser = getSyntheticUserData(nomUsager, prenomUsager);
-    
-    // Variables pour les prestations (pour le tableau)
-    variables['description_prestation'] = `Hébergement T1DB - Famille ${nomUsager.toUpperCase()}`;
+    // Description de la prestation
+    const nomUsager = usagerData?.nom || reservation.usager.split(' ')[0] || '';
+    variables['description_prestation'] = `Hébergement — Famille ${nomUsager.toUpperCase()}`;
     variables['periode_prestation'] = `${this.formatDate(reservation.dateArrivee)} au ${this.formatDate(reservation.dateDepart)}`;
     variables['nombre_nuits_prestation'] = reservation.duree.toString();
     variables['prix_unitaire_prestation'] = reservation.prix.toFixed(2);
@@ -408,7 +421,6 @@ export class ReservationToPDFMapper {
   ): { canGenerate: boolean; missingData: string[] } {
     const missingData: string[] = [];
 
-    // Vérifications de base
     if (!reservationData.reservation) {
       missingData.push('Données de réservation');
     }
@@ -417,23 +429,22 @@ export class ReservationToPDFMapper {
       missingData.push('Informations de l\'hôtel');
     }
 
-    // Vérifications spécifiques selon le type
+    const hasPrescripteurInfo = !!reservationData.operateur || !!(reservationData.reservation as any)?.prescripteur;
+
     switch (template.type) {
       case 'bon_reservation':
-        if (!reservationData.operateur) {
+        if (!hasPrescripteurInfo) {
           missingData.push('Informations du prescripteur');
         }
         break;
       case 'prolongation_reservation':
-        if (!reservationData.operateur) {
+        if (!hasPrescripteurInfo) {
           missingData.push('Informations du prescripteur');
         }
         break;
       case 'fin_prise_charge':
-        // Pas de vérifications supplémentaires
         break;
       case 'facture':
-        // Pas de vérifications supplémentaires
         break;
     }
 
@@ -442,4 +453,4 @@ export class ReservationToPDFMapper {
       missingData
     };
   }
-} 
+}

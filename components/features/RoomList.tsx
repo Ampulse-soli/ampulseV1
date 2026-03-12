@@ -47,7 +47,7 @@ interface RoomFormData {
   floor: number;
   category_id: number | null;
   prix: number;
-  statut: 'disponible' | 'occupee' | 'maintenance';
+  statut: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage';
   description: string;
   room_size?: number;
   bed_type?: string;
@@ -214,7 +214,10 @@ export default function RoomList() {
     switch (statut) {
       case 'disponible': return 'bg-green-100 text-green-800';
       case 'occupee': return 'bg-red-100 text-red-800';
-      case 'maintenance': return 'bg-yellow-100 text-yellow-800';
+      case 'maintenance': return 'bg-orange-100 text-orange-800';
+      case 'maintenance_disponible': return 'bg-yellow-100 text-yellow-800';
+      case 'maintenance_occupee': return 'bg-purple-100 text-purple-800';
+      case 'maintenance_hors_usage': return 'bg-red-200 text-red-900';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -223,7 +226,10 @@ export default function RoomList() {
     switch (statut) {
       case 'disponible': return <CheckCircle className="h-4 w-4 text-green-600" />;
       case 'occupee': return <XCircle className="h-4 w-4 text-red-600" />;
-      case 'maintenance': return <Clock className="h-4 w-4 text-yellow-600" />;
+      case 'maintenance': return <Clock className="h-4 w-4 text-orange-600" />;
+      case 'maintenance_disponible': return <Clock className="h-4 w-4 text-yellow-600" />;
+      case 'maintenance_occupee': return <Clock className="h-4 w-4 text-purple-600" />;
+      case 'maintenance_hors_usage': return <XCircle className="h-4 w-4 text-red-700" />;
       default: return <CheckCircle className="h-4 w-4" />;
     }
   };
@@ -489,7 +495,10 @@ export default function RoomList() {
               <option value="all">Tous les statuts</option>
               <option value="disponible">Disponible</option>
               <option value="occupee">Occupée</option>
-              <option value="maintenance">Maintenance</option>
+              <option value="maintenance">En maintenance</option>
+              <option value="maintenance_disponible">Maintenance disponible</option>
+              <option value="maintenance_occupee">Maintenance occupée</option>
+              <option value="maintenance_hors_usage">Hors d&apos;usage</option>
             </select>
             <select
               value={categoryFilter}
@@ -541,7 +550,12 @@ export default function RoomList() {
                     <span>Chambre {room.numero}</span>
                     <Badge className={getStatusColor(room.statut)}>
                       {room.statut === 'disponible' ? 'Disponible' :
-                       room.statut === 'occupee' ? 'Occupée' : 'Maintenance'}
+                       room.statut === 'occupee' ? 'Occupée' :
+                       room.statut === 'maintenance' ? 'En maintenance' :
+                       room.statut === 'maintenance_disponible' ? 'Maintenance disponible' :
+                       room.statut === 'maintenance_occupee' ? 'Maintenance occupée' :
+                       room.statut === 'maintenance_hors_usage' ? 'Hors d\'usage' : 
+                       'Maintenance'}
                     </Badge>
                   </CardTitle>
                   <p className="text-sm text-gray-600 mt-1">
@@ -712,8 +726,11 @@ export default function RoomList() {
                   >
                     <option value="disponible">Disponible</option>
                     <option value="occupee">Occupée</option>
-                    <option value="maintenance">Maintenance</option>
-                        </select>
+                    <option value="maintenance">En maintenance</option>
+                    <option value="maintenance_disponible">En maintenance disponible</option>
+                    <option value="maintenance_occupee">En maintenance occupée</option>
+                    <option value="maintenance_hors_usage">En maintenance hors d&apos;usage</option>
+                  </select>
                 </div>
               </div>
 
@@ -868,8 +885,11 @@ export default function RoomList() {
                   >
                     <option value="disponible">Disponible</option>
                     <option value="occupee">Occupée</option>
-                    <option value="maintenance">Maintenance</option>
-                        </select>
+                    <option value="maintenance">En maintenance</option>
+                    <option value="maintenance_disponible">En maintenance disponible</option>
+                    <option value="maintenance_occupee">En maintenance occupée</option>
+                    <option value="maintenance_hors_usage">En maintenance hors d&apos;usage</option>
+                  </select>
                 </div>
               </div>
 

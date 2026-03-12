@@ -505,11 +505,10 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
         onRemoveNotification={removeNotification}
       />
       <div className="flex">
-        <Sidebar 
-          activeTab={activeTab} 
-          onTabChange={setActiveTab} 
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
           features={features}
-          selectedHotel={selectedHotel ? hotels.find(h => h.id === selectedHotel) || null : null}
         />
         <main className="flex-1 p-6">
           {renderMainContent()}

@@ -8,6 +8,7 @@ import { useRooms, useMaintenanceTasks } from '@/hooks/useSupabase';
 import MaintenanceTaskForm from './MaintenanceTaskForm';
 import MaintenanceTasksTodoList from './MaintenanceTasksTodoList';
 import { useNotifications } from '@/hooks/useNotifications';
+import { useEstablishment } from '@/contexts/EstablishmentContext';
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -46,7 +47,7 @@ interface MaintenanceRoom {
   id: number;
   numero: string;
   hotel: string;
-  status: 'maintenance' | 'reparation' | 'commande' | 'termine' | 'disponible' | 'occupee';
+  status: 'maintenance' | 'reparation' | 'commande' | 'termine' | 'disponible' | 'occupee' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage';
   dateDebut: string;
   dateFin?: string;
   description: string;
@@ -89,7 +90,22 @@ interface MaintenanceManagementProps {
   } | null;
 }
 
-export default function MaintenanceManagement({ selectedHotel }: MaintenanceManagementProps) {
+export default function MaintenanceManagement({ selectedHotel: selectedHotelProp }: MaintenanceManagementProps) {
+  // Utiliser le contexte comme fallback si pas de prop
+  const { selectedHotel: selectedHotelFromContext } = useEstablishment();
+
+  // Combiner props et contexte - props ont la priorité
+  const selectedHotel = selectedHotelProp || (selectedHotelFromContext ? {
+    id: selectedHotelFromContext.id,
+    nom: selectedHotelFromContext.nom,
+    chambresTotal: 0,
+    chambresOccupees: 0,
+    tauxOccupation: 0
+  } : null);
+  
+  // Debug log pour le développement
+  console.log('🏨 MaintenanceManagement - selectedHotel:', selectedHotel?.id, selectedHotel?.nom);
+  
   // Récupérer les vraies chambres de l'établissement sélectionné
   const { rooms: realRooms, loading: roomsLoading, error: roomsError, updateRoomStatus } = useRooms(selectedHotel?.id);
   const { addNotification } = useNotifications();
@@ -147,6 +163,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
 
   // États pour les formulaires
   const [newRoom, setNewRoom] = useState({
+    roomId: null as number | null,
     numero: '',
     description: '',
     priorite: 'moyenne' as const,
@@ -180,13 +197,17 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
       // Transformer toutes les chambres avec enrichissement pour celles en maintenance
       const allRoomsData: MaintenanceRoom[] = realRooms
         .map((room, index) => {
-          const isMaintenanceRoom = room.statut === 'maintenance';
-          
+          // Vérifier si c'est une chambre en maintenance (tous les statuts de maintenance)
+          const isMaintenanceRoom = room.statut === 'maintenance' ||
+                                     room.statut === 'maintenance_disponible' ||
+                                     room.statut === 'maintenance_occupee' ||
+                                     room.statut === 'maintenance_hors_usage';
+
           const baseRoom = {
             id: room.id,
             numero: room.numero,
             hotel: selectedHotel?.nom || 'Établissement',
-            status: room.statut as 'maintenance' | 'reparation' | 'commande' | 'termine' | 'disponible' | 'occupee',
+            status: room.statut as 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage' | 'reparation' | 'commande' | 'termine' | 'disponible' | 'occupee',
             dateDebut: new Date().toISOString().split('T')[0],
             description: room.description || '',
             priorite: 'moyenne' as const,
@@ -251,28 +272,30 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
   };
 
   // Gestionnaires d'événements
-  const handleAddRoom = () => {
-    if (newRoom.numero.trim()) {
-      const room: MaintenanceRoom = {
-        id: Date.now(),
-        numero: newRoom.numero,
-        hotel: selectedHotel?.nom || 'Établissement',
-        status: 'maintenance',
-        dateDebut: new Date().toISOString().split('T')[0],
-        description: newRoom.description,
-        priorite: newRoom.priorite,
-        responsable: newRoom.responsable,
-        coutEstime: newRoom.coutEstime
-      };
-      setMaintenanceRooms([...maintenanceRooms, room]);
-      setNewRoom({
-        numero: '',
-        description: '',
-        priorite: 'moyenne',
-        responsable: '',
-        coutEstime: 0
-      });
-      setShowAddRoomModal(false);
+  const handleAddRoom = async () => {
+    if (newRoom.roomId) {
+      try {
+        // Mettre à jour le statut de la chambre existante vers maintenance
+        const result = await updateRoomStatus(newRoom.roomId, 'maintenance');
+
+        if (result.success) {
+          addNotification('success', `Chambre ${newRoom.numero} mise en maintenance`);
+          setNewRoom({
+            roomId: null,
+            numero: '',
+            description: '',
+            priorite: 'moyenne',
+            responsable: '',
+            coutEstime: 0
+          });
+          setShowAddRoomModal(false);
+        } else {
+          addNotification('error', result.error || 'Erreur lors de la mise en maintenance');
+        }
+      } catch (error) {
+        console.error('Error adding room to maintenance:', error);
+        addNotification('error', 'Erreur lors de la mise en maintenance');
+      }
     }
   };
 
@@ -430,11 +453,14 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'maintenance': return 'bg-orange-100 text-orange-800';
-      case 'reparation': return 'bg-blue-100 text-blue-800';
+      case 'maintenance_disponible': return 'bg-blue-100 text-blue-800';      // Bleu pour maintenance disponible
+      case 'maintenance_occupee': return 'bg-orange-100 text-orange-800';     // Orange pour maintenance occupée
+      case 'maintenance_hors_usage': return 'bg-red-100 text-red-800';        // Rouge pour hors d'usage
+      case 'reparation': return 'bg-purple-100 text-purple-800';
       case 'commande': return 'bg-yellow-100 text-yellow-800';
       case 'termine': return 'bg-green-100 text-green-800';
-      case 'disponible': return 'bg-green-100 text-green-800';
-      case 'occupee': return 'bg-blue-100 text-blue-800';
+      case 'disponible': return 'bg-green-100 text-green-800';                // Vert pour disponible
+      case 'occupee': return 'bg-gray-100 text-gray-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -452,6 +478,9 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'maintenance': return <Wrench className="h-4 w-4" />;
+      case 'maintenance_disponible': return <Wrench className="h-4 w-4" />;
+      case 'maintenance_occupee': return <Wrench className="h-4 w-4" />;
+      case 'maintenance_hors_usage': return <AlertTriangle className="h-4 w-4" />;
       case 'reparation': return <Settings className="h-4 w-4" />;
       case 'commande': return <Clock className="h-4 w-4" />;
       case 'termine': return <CheckCircle className="h-4 w-4" />;
@@ -461,33 +490,42 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
     }
   };
 
-  // Validation des transitions de statut
-  const getValidTransitions = (currentStatus: string): ('disponible' | 'occupee' | 'maintenance')[] => {
+  // Validation des transitions de statut (avec nouveaux statuts de maintenance)
+  const getValidTransitions = (currentStatus: string): ('disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage')[] => {
     switch (currentStatus) {
       case 'disponible':
-        return ['occupee', 'maintenance'];
+        return ['occupee', 'maintenance', 'maintenance_disponible', 'maintenance_hors_usage'];
       case 'occupee':
-        return ['disponible', 'maintenance'];
+        return ['disponible', 'maintenance_occupee', 'maintenance_hors_usage'];
       case 'maintenance':
-        return ['disponible'];
+        return ['disponible', 'maintenance_disponible', 'maintenance_occupee', 'maintenance_hors_usage'];
+      case 'maintenance_disponible':
+        return ['disponible', 'maintenance', 'maintenance_hors_usage'];
+      case 'maintenance_occupee':
+        return ['occupee', 'maintenance', 'maintenance_disponible', 'disponible'];
+      case 'maintenance_hors_usage':
+        return ['maintenance', 'maintenance_disponible', 'disponible'];
       default:
-        return ['disponible', 'occupee', 'maintenance'];
+        return ['disponible', 'occupee', 'maintenance', 'maintenance_disponible', 'maintenance_occupee', 'maintenance_hors_usage'];
     }
   };
 
   const requiresConfirmation = (currentStatus: string, newStatus: string): boolean => {
     // Confirmation pour les changements sensibles
-    if (currentStatus === 'occupee' && (newStatus === 'maintenance' || newStatus === 'disponible')) {
+    if (currentStatus === 'occupee' && (newStatus === 'maintenance' || newStatus === 'maintenance_hors_usage' || newStatus === 'disponible')) {
       return true;
     }
-    if (currentStatus === 'maintenance' && newStatus === 'occupee') {
+    if ((currentStatus === 'maintenance' || currentStatus.startsWith('maintenance_')) && newStatus === 'occupee') {
       return true;
+    }
+    if (newStatus === 'maintenance_hors_usage') {
+      return true; // Toujours confirmer pour hors d'usage
     }
     return false;
   };
 
   // Gestionnaire de changement de statut
-  const handleStatusChange = async (roomId: number, newStatus: 'disponible' | 'occupee' | 'maintenance') => {
+  const handleStatusChange = async (roomId: number, newStatus: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage') => {
     const room = filteredRooms.find(r => r.id === roomId);
     if (!room) return;
 
@@ -507,7 +545,10 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
         const statusText = {
           'disponible': 'disponible',
           'occupee': 'occupée',
-          'maintenance': 'en maintenance'
+          'maintenance': 'en maintenance',
+          'maintenance_disponible': 'en maintenance disponible',
+          'maintenance_occupee': 'en maintenance occupée',
+          'maintenance_hors_usage': 'hors d\'usage'
         }[newStatus];
         
         addNotification('success', `Chambre ${room.numero} marquée comme ${statusText}`);
@@ -522,7 +563,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
     }
   };
 
-  const handleStatusChangeWithConfirmation = (roomId: number, newStatus: 'disponible' | 'occupee' | 'maintenance') => {
+  const handleStatusChangeWithConfirmation = (roomId: number, newStatus: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage') => {
     const room = filteredRooms.find(r => r.id === roomId);
     if (!room) return;
 
@@ -540,7 +581,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
 
   const confirmStatusChange = () => {
     if (confirmModal.roomId && confirmModal.newStatus) {
-      handleStatusChange(confirmModal.roomId, confirmModal.newStatus as 'disponible' | 'occupee' | 'maintenance');
+      handleStatusChange(confirmModal.roomId, confirmModal.newStatus as 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage');
     }
     setConfirmModal({ isOpen: false });
   };
@@ -867,12 +908,15 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                     className="px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
                   >
                     <option value="all">Tous les statuts</option>
-                    <option value="maintenance">En maintenance</option>
+                    <option value="disponible">Disponible</option>
+                    <option value="occupee">Occupée</option>
+                    <option value="maintenance">En maintenance (standard)</option>
+                    <option value="maintenance_disponible">Maintenance disponible</option>
+                    <option value="maintenance_occupee">Maintenance occupée</option>
+                    <option value="maintenance_hors_usage">Hors d&apos;usage</option>
                     <option value="reparation">En réparation</option>
                     <option value="commande">Commande en cours</option>
                     <option value="termine">Terminé</option>
-                    <option value="disponible">Disponible</option>
-                    <option value="occupee">Occupée</option>
                   </select>
                   
                   {/* Priorité */}
@@ -925,14 +969,20 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
               {filteredRooms.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {filteredRooms.map((room) => (
-                    <div 
-                      key={room.id} 
+                    <div
+                      key={room.id}
                       className={`border rounded-lg p-4 transition-all duration-200 group relative ${
-                        room.isMaintenanceRoom 
-                          ? 'border-orange-200 bg-orange-50 hover:bg-orange-100 cursor-pointer hover:shadow-md' 
+                        room.status === 'maintenance_hors_usage'
+                          ? 'border-red-300 bg-red-50 hover:bg-red-100 cursor-pointer hover:shadow-md'
+                          : room.status === 'maintenance_disponible'
+                          ? 'border-blue-300 bg-blue-50 hover:bg-blue-100 cursor-pointer hover:shadow-md'
+                          : room.status === 'maintenance_occupee'
+                          ? 'border-orange-300 bg-orange-50 hover:bg-orange-100 cursor-pointer hover:shadow-md'
+                          : room.isMaintenanceRoom
+                          ? 'border-orange-200 bg-orange-50 hover:bg-orange-100 cursor-pointer hover:shadow-md'
                           : room.status === 'disponible'
-                          ? 'border-green-200 bg-green-50 hover:bg-green-100 cursor-pointer hover:shadow-sm'
-                          : 'border-blue-200 bg-blue-50 hover:bg-blue-100 cursor-default'
+                          ? 'border-green-300 bg-green-50 hover:bg-green-100 cursor-pointer hover:shadow-sm'
+                          : 'border-gray-200 bg-gray-50 hover:bg-gray-100 cursor-default'
                       } ${roomUpdating[room.id] ? 'opacity-50 pointer-events-none' : ''}`}
                       onClick={() => handleRoomClick(room)}
                     >
@@ -948,6 +998,9 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                             {getStatusIcon(room.status)}
                             <span className="ml-1">
                               {room.status === 'maintenance' ? 'Maintenance' :
+                               room.status === 'maintenance_disponible' ? 'Maint. disponible' :
+                               room.status === 'maintenance_occupee' ? 'Maint. occupée' :
+                               room.status === 'maintenance_hors_usage' ? 'Hors usage' :
                                room.status === 'disponible' ? 'Disponible' :
                                room.status === 'occupee' ? 'Occupée' :
                                room.status}
@@ -960,28 +1013,32 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                           )}
                           
                           {/* Dropdown pour changer le statut */}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                                onClick={(e) => e.stopPropagation()}
-                                disabled={roomUpdating[room.id]}
-                              >
-                                {roomUpdating[room.id] ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <MoreHorizontal className="h-3 w-3" />
-                                )}
-                              </Button>
-                            </DropdownMenuTrigger>
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  onClick={(e) => e?.stopPropagation()}
+                                  disabled={roomUpdating[room.id]}
+                                >
+                                  {roomUpdating[room.id] ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <MoreHorizontal className="h-3 w-3" />
+                                  )}
+                                </Button>
+                              </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               {getValidTransitions(room.status).map((status) => {
                                 const statusInfo = {
                                   'disponible': { label: 'Disponible', icon: CheckCircle, color: 'text-green-600' },
                                   'occupee': { label: 'Occupée', icon: Bed, color: 'text-blue-600' },
-                                  'maintenance': { label: 'Maintenance', icon: Wrench, color: 'text-orange-600' }
+                                  'maintenance': { label: 'En maintenance', icon: Wrench, color: 'text-orange-600' },
+                                  'maintenance_disponible': { label: 'Maintenance disponible', icon: Wrench, color: 'text-yellow-600' },
+                                  'maintenance_occupee': { label: 'Maintenance occupée', icon: Wrench, color: 'text-purple-600' },
+                                  'maintenance_hors_usage': { label: 'Hors d\'usage', icon: AlertTriangle, color: 'text-red-600' }
                                 }[status];
                                 
                                 const Icon = statusInfo.icon;
@@ -989,7 +1046,10 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                                 return (
                                   <DropdownMenuItem
                                     key={status}
-                                    onClick={() => handleStatusChangeWithConfirmation(room.id, status)}
+                                    onClick={(e) => {
+                                      e?.stopPropagation();
+                                      handleStatusChangeWithConfirmation(room.id, status);
+                                    }}
                                     className="flex items-center gap-2 cursor-pointer"
                                   >
                                     <Icon className={`h-4 w-4 ${statusInfo.color}`} />
@@ -998,7 +1058,8 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                                 );
                               })}
                             </DropdownMenuContent>
-                          </DropdownMenu>
+                            </DropdownMenu>
+                          </div>
                         </div>
                       </div>
                       
@@ -1127,29 +1188,12 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
               </CardContent>
             </Card>
 
-            {/* Formulaire de création de tâche */}
-            {showTaskForm && (
-              <MaintenanceTaskForm
-                selectedRoomId={selectedRoomForDetail.id}
-                currentHotelId={selectedHotel?.id}
-                onTaskCreated={() => {
-                  setShowTaskForm(false);
-                }}
-                onCancel={() => setShowTaskForm(false)}
-                className="mb-6"
-              />
-            )}
-
             {/* Liste des tâches */}
             {selectedHotel?.id ? (
               <MaintenanceTasksTodoList
                 roomId={selectedRoomForDetail.id}
                 hotelId={selectedHotel.id}
-                showAddButton={!showTaskForm}
-                onAddTask={() => {
-                  setSelectedTaskRoom(selectedRoomForDetail.id);
-                  setShowTaskForm(true);
-                }}
+                showAddButton={true}
                 // Pass filtered tasks and functions from parent to share state
                 tasks={maintenanceTasks.filter(t => t.room_id === selectedRoomForDetail.id)}
                 loading={tasksLoading}
@@ -1242,19 +1286,41 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-md">
             <h3 className="text-lg font-semibold mb-4">Ajouter une chambre en maintenance</h3>
-            
+
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Numéro de chambre *</label>
-                <input
-                  type="text"
-                  value={newRoom.numero}
-                  onChange={(e) => setNewRoom(prev => ({ ...prev, numero: e.target.value }))}
+                <label className="block text-sm font-medium text-gray-700 mb-1">Sélectionner une chambre *</label>
+                <select
+                  value={newRoom.roomId || ''}
+                  onChange={(e) => {
+                    const selectedId = e.target.value ? Number(e.target.value) : null;
+                    const selectedRoom = realRooms?.find(r => r.id === selectedId);
+                    setNewRoom(prev => ({
+                      ...prev,
+                      roomId: selectedId,
+                      numero: selectedRoom?.numero || ''
+                    }));
+                  }}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Ex: 101"
-                />
+                >
+                  <option value="">-- Sélectionner une chambre --</option>
+                  {realRooms
+                    ?.filter(room => room.statut === 'disponible' || room.statut === 'occupee')
+                    .sort((a, b) => a.numero.localeCompare(b.numero, undefined, { numeric: true }))
+                    .map(room => (
+                      <option key={room.id} value={room.id}>
+                        Chambre {room.numero} - {room.statut === 'disponible' ? 'Disponible' : 'Occupée'}
+                      </option>
+                    ))
+                  }
+                </select>
+                {realRooms?.filter(room => room.statut === 'disponible' || room.statut === 'occupee').length === 0 && (
+                  <p className="text-sm text-orange-600 mt-1">
+                    Aucune chambre disponible pour mise en maintenance
+                  </p>
+                )}
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <textarea
@@ -1265,7 +1331,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                   placeholder="Description du problème..."
                 />
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Priorité</label>
                 <select
@@ -1279,7 +1345,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                   <option value="critique">Critique</option>
                 </select>
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Responsable</label>
                 <input
@@ -1290,7 +1356,7 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                   placeholder="Nom du responsable"
                 />
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Coût estimé (€)</label>
                 <input
@@ -1302,12 +1368,12 @@ export default function MaintenanceManagement({ selectedHotel }: MaintenanceMana
                 />
               </div>
             </div>
-            
+
             <div className="flex justify-end space-x-3 mt-6">
               <Button variant="outline" onClick={() => setShowAddRoomModal(false)}>
                 Annuler
               </Button>
-              <Button onClick={handleAddRoom} disabled={!newRoom.numero.trim()}>
+              <Button onClick={handleAddRoom} disabled={!newRoom.roomId}>
                 Ajouter
               </Button>
             </div>
