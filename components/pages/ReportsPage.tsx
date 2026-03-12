@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import {
   BarChart3, RefreshCw, BedDouble, CalendarCheck, Wrench,
-  TrendingUp, AlertCircle, Users, Download, GitCompare,
+  TrendingUp, AlertCircle, Users, Download,
 } from 'lucide-react';
+import ComparisonDatePicker from '../ui/ComparisonDatePicker';
 import {
   AreaChart, Area,
   BarChart, Bar,
@@ -271,27 +272,14 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
             ))}
           </div>
 
-          {/* Compare toggle */}
-          <Button
-            variant={compareEnabled ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setCompareEnabled(v => !v)}
-            className={compareEnabled ? 'bg-indigo-600 hover:bg-indigo-700' : ''}
-          >
-            <GitCompare className="h-4 w-4 mr-1" />
-            Comparer
-          </Button>
-
-          {compareEnabled && (
-            <select
-              value={compareType}
-              onChange={e => setCompareType(e.target.value as 'previous_period' | 'previous_year')}
-              className="border border-indigo-300 bg-indigo-50 rounded-lg px-3 py-1.5 text-sm text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            >
-              <option value="previous_period">Période précédente</option>
-              <option value="previous_year">Même période an dernier</option>
-            </select>
-          )}
+          <ComparisonDatePicker
+            compareEnabled={compareEnabled}
+            compareType={compareType}
+            onApply={(enabled, type) => {
+              setCompareEnabled(enabled);
+              setCompareType(type);
+            }}
+          />
 
           <Button variant="outline" size="sm" onClick={current.refetch} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />

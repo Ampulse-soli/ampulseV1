@@ -9,7 +9,6 @@ import {
   BarChart3,
   FileText,
   ChevronDown,
-  ChevronRight,
   ChevronLeft,
   Calculator,
   Receipt,
@@ -44,7 +43,6 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ activeTab, onTabChange, features }: SidebarProps) {
-  const [expandedComptabilite, setExpandedComptabilite] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [showEstablishmentSelector, setShowEstablishmentSelector] = useState(false);
   const [availableEstablishments, setAvailableEstablishments] = useState<Establishment[]>([]);
@@ -128,14 +126,7 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
       label: 'Comptabilité',
       icon: Calculator,
       alwaysVisible: true,
-      hasSubmenu: true,
-      submenu: [
-        { id: 'comptabilite-journaux', label: 'Journaux Comptables', icon: FileText },
-        { id: 'comptabilite-facturation-paiements', label: 'Facturation & Paiements', icon: Receipt },
-        { id: 'comptabilite-analytique', label: 'Comptabilité Analytique', icon: BarChart3 },
-        { id: 'comptabilite-exports', label: 'Exports Comptables', icon: Download },
-        { id: 'comptabilite-tva-taxes', label: 'TVA & Taxes', icon: Calculator }
-      ]
+      hasSubmenu: false
     },
     {
       id: 'clients',
@@ -164,18 +155,10 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
   const visibleTabs = tabs.filter(tab => tab.alwaysVisible);
 
   const handleTabClick = (tabId: string) => {
-    if (tabId === 'comptabilite') {
-      setExpandedComptabilite(!expandedComptabilite);
-      return;
-    }
     onTabChange(tabId);
   };
 
-  const handleSubmenuClick = (submenuId: string) => {
-    onTabChange(submenuId);
-  };
-
-  interface TabItem {
+interface TabItem {
     id: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -211,44 +194,8 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
               {tab.label}
             </span>
           )}
-          {isExpanded && tab.hasSubmenu && (
-            <span className="ml-auto">
-              {(tab.id === 'comptabilite' && expandedComptabilite) ?
-                <ChevronDown className="h-4 w-4" /> :
-                <ChevronRight className="h-4 w-4" />
-              }
-            </span>
-          )}
         </Button>
 
-        {/* Sous-menu pour Comptabilité */}
-        {isExpanded && tab.hasSubmenu && tab.id === 'comptabilite' && expandedComptabilite && tab.submenu && (
-          <ul className="ml-2 mt-1 space-y-1">
-            {tab.submenu.map((subItem) => {
-              const SubIcon = subItem.icon;
-              const isSubActive = activeTab === subItem.id;
-
-              return (
-                <li key={subItem.id}>
-                  <Button
-                    variant={isSubActive ? 'default' : 'ghost'}
-                    className={`w-full justify-start text-sm px-3 py-1.5 ${
-                      isSubActive
-                        ? 'bg-blue-400 text-white hover:bg-blue-500'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                    onClick={() => handleSubmenuClick(subItem.id)}
-                  >
-                    <SubIcon className="h-3 w-3 mr-2" />
-                    <span className="truncate whitespace-nowrap overflow-hidden">
-                      {subItem.label}
-                    </span>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </li>
     );
   };
