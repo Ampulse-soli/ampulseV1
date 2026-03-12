@@ -360,6 +360,19 @@ export default function ClientsSection() {
       if (result.success && result.data) {
         setSelectedClient(result.data);
         initializeFormData(result.data);
+
+        // Load pricing conventions for Entreprise and Association
+        if (result.data.id && (result.data.client_type === 'Entreprise' || result.data.client_type === 'Association')) {
+          try {
+            const convResult = await conventionsApi.getClientConventions(result.data.id);
+            if (convResult.success && convResult.data && convResult.data.length > 0) {
+              setConventionPricingData(transformConventionData(convResult.data));
+            }
+          } catch (error) {
+            console.error('[ClientsSection] Error loading conventions for view:', error);
+          }
+        }
+
         setViewMode('view');
         setActiveFormTab('informations');
       } else {
@@ -443,29 +456,24 @@ export default function ClientsSection() {
           setReferents([]);
         }
         
-        // Load pricing conventions for Entreprise and Association
+        // Load pricing conventions for Entreprise and Association - awaited so data is ready before view switches
         if (result.data.id && (result.data.client_type === 'Entreprise' || result.data.client_type === 'Association')) {
-          console.log('[ClientsSection] Loading conventions for client ID:', result.data.id);
-          conventionsApi.getClientConventions(result.data.id).then(convResult => {
-            console.log('[ClientsSection] Conventions API result:', convResult);
+          try {
+            const convResult = await conventionsApi.getClientConventions(result.data.id);
             if (convResult.success && convResult.data && convResult.data.length > 0) {
-              console.log('[ClientsSection] Conventions loaded:', convResult.data);
               const transformedData = transformConventionData(convResult.data);
-              console.log('[ClientsSection] Transformed data for ConventionPrix:', transformedData);
               setConventionPricingData(transformedData);
             } else {
-              console.log('[ClientsSection] No conventions found for this client');
               setConventionPricingData([]);
             }
-          }).catch(error => {
+          } catch (error) {
             console.error('[ClientsSection] Error loading conventions:', error);
             setConventionPricingData([]);
-          });
+          }
         } else {
-          console.log('[ClientsSection] Not loading conventions - Particulier or no ID');
           setConventionPricingData([]);
         }
-        
+
         setViewMode('edit');
         setActiveFormTab('informations');
       } else {

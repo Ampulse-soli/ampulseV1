@@ -38,6 +38,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { clientsApi } from '@/lib/api/clients';
 import { usagersApi, type UsagerWithPrescripteur } from '@/lib/api/usagers';
 import { reservationsApi, type SimpleReservationInsert } from '@/lib/api/reservations';
+import { conventionsApi } from '@/lib/api/conventions';
 import UsagerEditModal from '../modals/UsagerEditModal';
 import { CLIENT_TYPES, type ClientCategory } from '@/types';
 
@@ -152,6 +153,7 @@ export default function AvailabilityResults({
   const [showPrescripteurSuggestions, setShowPrescripteurSuggestions] = useState(false);
   const [prescripteurHighlightedIndex, setPrescripteurHighlightedIndex] = useState(-1);
   const [prescripteurTypeFilter, setPrescripteurTypeFilter] = useState<ClientCategory>('Association');
+  const [conventionPrice, setConventionPrice] = useState<number | null>(null);
   
   const usagerInputRef = useRef<HTMLInputElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
@@ -188,6 +190,38 @@ export default function AvailabilityResults({
       loadUsagers();
     }
   }, [selectedPrescripteur]);
+
+  // Fetch convention price when prescripteur and room are both selected
+  useEffect(() => {
+    if (!selectedPrescripteur || !selectedRoom) {
+      setConventionPrice(null);
+      return;
+    }
+
+    const fetchConventionPrice = async () => {
+      try {
+        const categoryId = selectedRoom.category_id;
+        const date = criteria.checkInDate;
+        const month = new Date(date).getMonth() + 1;
+        const result = await conventionsApi.getApplicablePrice(
+          selectedPrescripteur.id,
+          categoryId,
+          date,
+          month
+        );
+        if (result.success && result.price != null) {
+          setConventionPrice(result.price);
+        } else {
+          setConventionPrice(null);
+        }
+      } catch (error) {
+        console.error('Error fetching convention price:', error);
+        setConventionPrice(null);
+      }
+    };
+
+    fetchConventionPrice();
+  }, [selectedPrescripteur, selectedRoom, criteria.checkInDate]);
 
   const loadClients = async () => {
     try {
@@ -296,6 +330,7 @@ export default function AvailabilityResults({
     setUsagerInputValue('');
     setShowUsagerSuggestions(false);
     setHighlightedIndex(-1);
+    setConventionPrice(null);
   };
 
   // Handle usager selection from suggestions
@@ -398,7 +433,8 @@ export default function AvailabilityResults({
     setPrescripteurInputValue('');
     setShowPrescripteurSuggestions(false);
     setPrescripteurHighlightedIndex(-1);
-    
+    setConventionPrice(null);
+
     setSpecialRequests('');
   };
 
@@ -429,8 +465,8 @@ export default function AvailabilityResults({
         date_depart: criteria.checkOutDate,
         adults_count: criteria.adults,
         children_count: criteria.children,
-        room_rate: selectedRoom.prix,
-        total_amount: selectedRoom.prix * nights,
+        room_rate: conventionPrice ?? selectedRoom.prix,
+        total_amount: (conventionPrice ?? selectedRoom.prix) * nights,
         special_requests: specialRequests.trim() || undefined,
         statut: 'confirmed',
         prescripteur_name: prescripteurName
@@ -516,7 +552,7 @@ export default function AvailabilityResults({
   if (showRoomDetails && selectedRoom) {
     const checkInDate = new Date(criteria.checkInDate);
     const checkOutDate = new Date(criteria.checkOutDate);
-    const roomRate = selectedRoom.prix;
+    const roomRate = conventionPrice ?? selectedRoom.prix;
     const totalAmount = roomRate * nights;
     const selectedUsager = selectedUsagerId ? usagers.find(u => u.id === selectedUsagerId) : null;
 
@@ -543,6 +579,9 @@ export default function AvailabilityResults({
             <div className="text-right">
               <span className="text-lg font-bold text-blue-600">{totalAmount}€</span>
               <span className="text-xs text-gray-500 ml-1">({roomRate}€×{nights}n)</span>
+              {conventionPrice != null && (
+                <div className="text-xs text-green-600 font-medium">Tarif conventionné</div>
+              )}
             </div>
           </div>
           

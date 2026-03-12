@@ -101,7 +101,7 @@ export const conventionsApi = {
         .from('conventions_tarifaires')
         .select(`
           *,
-          clients!inner (
+          clients (
             raison_sociale
           ),
           room_categories (
@@ -261,7 +261,7 @@ export const conventionsApi = {
         .from('conventions_tarifaires')
         .select(`
           *,
-          clients!inner (
+          clients (
             raison_sociale
           ),
           room_categories (
