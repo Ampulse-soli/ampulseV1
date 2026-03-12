@@ -17,6 +17,7 @@ import ChambresPage from '../components/pages/ChambresPage';
 import ClientsSection from '../components/features/ClientsSection';
 
 import ComptabilitePage from '../components/pages/ComptabilitePage';
+import AnalyticsConfigPage from '../components/pages/AnalyticsConfigPage';
 
 import ParametresPage from '../components/pages/ParametresPage';
 
@@ -413,7 +414,10 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
         return <GestionEtablissementPage />;
 
       case 'analyses-donnees':
-        return <ReportsPage hotels={hotels} selectedHotelId={selectedHotel} />;
+        return <ReportsPage hotels={hotels} selectedHotelId={selectedHotel} onConfigureClick={() => setActiveTab('analyses-donnees-config')} />;
+
+      case 'analyses-donnees-config':
+        return <AnalyticsConfigPage onBack={() => setActiveTab('analyses-donnees')} />;
 
       case 'maintenance':
         return (

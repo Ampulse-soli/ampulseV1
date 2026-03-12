@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import {
   BarChart3, RefreshCw, BedDouble, CalendarCheck, Wrench,
-  TrendingUp, AlertCircle, Users, Download,
+  TrendingUp, AlertCircle, Users, Download, Settings2,
 } from 'lucide-react';
 import ComparisonDatePicker from '../ui/ComparisonDatePicker';
 import {
@@ -16,10 +16,12 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { useAnalytics, type AnalyticsKPIs } from '@/hooks/useAnalytics';
+import { useAnalyticsConfig } from '@/hooks/useAnalyticsConfig';
 
 interface ReportsPageProps {
   hotels?: Array<{ id: number; nom: string }>;
   selectedHotelId?: number | null;
+  onConfigureClick?: () => void;
 }
 
 // ─── Delta helper ─────────────────────────────────────────────────────────────
@@ -56,7 +58,7 @@ function StatusBadge({ statut }: { statut: string }) {
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPageProps) {
+export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureClick }: ReportsPageProps) {
   const [filterHotelId, setFilterHotelId] = useState<number | null>(selectedHotelId ?? null);
   const [periodDays, setPeriodDays] = useState(30);
   const [compareEnabled, setCompareEnabled] = useState(false);
@@ -72,6 +74,9 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
   const comparison = useAnalytics(filterHotelId, periodDays, compareOffset, compareEnabled);
 
   const loading = current.loading;
+
+  // ─── Display config ────────────────────────────────────────────────────────
+  const { isEnabled } = useAnalyticsConfig();
 
   // ─── PDF Export ────────────────────────────────────────────────────────────
   const exportPDF = async () => {
@@ -290,6 +295,13 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
             <Download className="h-4 w-4 mr-1" />
             {pdfLoading ? 'Export...' : 'PDF'}
           </Button>
+
+          {onConfigureClick && (
+            <Button variant="outline" size="sm" onClick={onConfigureClick} className="border-blue-300 text-blue-700 hover:bg-blue-50">
+              <Settings2 className="h-4 w-4 mr-1" />
+              Configurer l'affichage
+            </Button>
+          )}
         </div>
       </div>
 
@@ -303,7 +315,7 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
       <div ref={contentRef} className="space-y-8">
 
         {/* ─── KPI Cards ─── */}
-        <section>
+        {isEnabled('kpi_section') && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
             Indicateurs clés — {periodDays} derniers jours
             {compareEnabled && <span className="ml-2 text-indigo-400">| vs {cmpPeriodLabel}</span>}
@@ -345,14 +357,14 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
               );
             })}
           </div>
-        </section>
+        </section>}
 
         {/* ─── Réservations ─── */}
-        <section>
+        {(isEnabled('reservations_timeline') || isEnabled('reservations_status') || isEnabled('recent_reservations')) && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Réservations</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {(isEnabled('reservations_timeline') || isEnabled('reservations_status')) && <div className={`grid grid-cols-1 gap-6 ${isEnabled('reservations_timeline') && isEnabled('reservations_status') ? 'lg:grid-cols-3' : ''}`}>
             {/* Area chart */}
-            <Card className="lg:col-span-2">
+            {isEnabled('reservations_timeline') && <Card className={isEnabled('reservations_status') ? 'lg:col-span-2' : ''}>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">
                   Réservations dans le temps ({periodDays}j)
@@ -395,10 +407,10 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                   </ResponsiveContainer>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
 
             {/* Pie statut */}
-            <Card>
+            {isEnabled('reservations_status') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">Répartition par statut</CardTitle>
               </CardHeader>
@@ -443,15 +455,15 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                   </>
                 )}
               </CardContent>
-            </Card>
-          </div>
-        </section>
+            </Card>}
+          </div>}
+        </section>}
 
         {/* ─── Chambres & Occupation ─── */}
-        <section>
+        {(isEnabled('occupation_rooms') || isEnabled('occupation_reservations')) && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Chambres &amp; Occupation</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
+          <div className={`grid grid-cols-1 gap-6 ${isEnabled('occupation_rooms') && isEnabled('occupation_reservations') ? 'lg:grid-cols-2' : ''}`}>
+            {isEnabled('occupation_rooms') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">Chambres par établissement</CardTitle>
               </CardHeader>
@@ -472,9 +484,9 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                     </ResponsiveContainer>
                   )}
               </CardContent>
-            </Card>
+            </Card>}
 
-            <Card>
+            {isEnabled('occupation_reservations') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">
                   Réservations par établissement
@@ -503,15 +515,15 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                     </ResponsiveContainer>
                   )}
               </CardContent>
-            </Card>
+            </Card>}
           </div>
-        </section>
+        </section>}
 
         {/* ─── Maintenance ─── */}
-        <section>
+        {(isEnabled('maintenance_status') || isEnabled('maintenance_priority')) && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Maintenance</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
+          <div className={`grid grid-cols-1 gap-6 ${isEnabled('maintenance_status') && isEnabled('maintenance_priority') ? 'lg:grid-cols-2' : ''}`}>
+            {isEnabled('maintenance_status') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">Tâches par statut</CardTitle>
               </CardHeader>
@@ -553,9 +565,9 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                     </>
                   )}
               </CardContent>
-            </Card>
+            </Card>}
 
-            <Card>
+            {isEnabled('maintenance_priority') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">Tâches par priorité</CardTitle>
               </CardHeader>
@@ -573,15 +585,15 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                     </ResponsiveContainer>
                   )}
               </CardContent>
-            </Card>
+            </Card>}
           </div>
-        </section>
+        </section>}
 
         {/* ─── Opérateurs ─── */}
-        <section>
+        {(isEnabled('operateurs_chart') || isEnabled('operateurs_table')) && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Opérateurs sociaux</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
+          <div className={`grid grid-cols-1 gap-6 ${isEnabled('operateurs_chart') && isEnabled('operateurs_table') ? 'lg:grid-cols-2' : ''}`}>
+            {isEnabled('operateurs_chart') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">
                   Top prescripteurs
@@ -606,9 +618,9 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                     </ResponsiveContainer>
                   )}
               </CardContent>
-            </Card>
+            </Card>}
 
-            <Card>
+            {isEnabled('operateurs_table') && <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-gray-700">Détail opérateurs</CardTitle>
               </CardHeader>
@@ -642,12 +654,12 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
           </div>
-        </section>
+        </section>}
 
         {/* ─── Réservations récentes ─── */}
-        <section>
+        {isEnabled('recent_reservations') && <section>
           <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Réservations récentes</h2>
           <Card>
             <CardContent className="p-0">
@@ -687,7 +699,7 @@ export default function ReportsPage({ hotels = [], selectedHotelId }: ReportsPag
               )}
             </CardContent>
           </Card>
-        </section>
+        </section>}
 
       </div>{/* end contentRef */}
     </div>
