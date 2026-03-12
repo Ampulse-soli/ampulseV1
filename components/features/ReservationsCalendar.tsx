@@ -162,120 +162,62 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
   const dayHeaders = createDayHeaders(days);
   const totalColumns = dayHeaders.length + 1; // +1 for room column
 
-  // Function to get real rooms from database
-  const getRoomsByHotel = (hotelName: string) => {
-    // If we have real rooms data, check if we need to add more for development
+  // Helper : convertit une Date locale en string YYYY-MM-DD sans décalage UTC
+  const toDateStr = (date: Date): string => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  // Chambres réelles depuis la DB (filtrées par établissement via useRooms(selectedHotelId))
+  const getRoomsByHotel = (_hotelName: string) => {
     if (realRooms && realRooms.length > 0) {
-      const realRoomsData = realRooms.map(room => ({
+      return realRooms.map(room => ({
         id: room.id.toString(),
+        numericId: room.id,
         numero: room.numero,
         category_id: room.category_id,
         category_name: roomCategories?.find(cat => cat.id === room.category_id)?.name || 'Standard',
         etage: room.etage || 1
       }));
-      
-      // If we only have 2 rooms or less from DB, add more test rooms for development to ensure scroll appears
-      if (realRoomsData.length <= 2) {
-        const additionalRoomsCount = 15; // Add 15 more rooms to force scroll
-        const defaultCategories = roomCategories && roomCategories.length > 0 ? roomCategories : [
-          { id: 1, name: 'Simple', capacity: 1, surface: 18 },
-          { id: 2, name: 'Double', capacity: 2, surface: 25 },
-          { id: 3, name: 'Suite', capacity: 4, surface: 40 }
-        ];
-        
-        const additionalRooms = Array.from({ length: additionalRoomsCount }, (_, i) => {
-          const roomNumber = realRoomsData.length + i + 1;
-          const categoryIndex = Math.min(
-            i < additionalRoomsCount * 0.3 ? 0 : i < additionalRoomsCount * 0.7 ? 1 : 2,
-            defaultCategories.length - 1
-          );
-          const category = defaultCategories[categoryIndex];
-          
-          return {
-            id: `dev-room-${roomNumber}`,
-            numero: `${roomNumber}`,
-            category_id: category?.id || 1,
-            category_name: category?.name || 'Standard',
-            etage: Math.floor((roomNumber - 1) / 10) + 1
-          };
-        });
-        
-        return [...realRoomsData, ...additionalRooms];
-      }
-      
-      return realRoomsData;
     }
-    
-    // Fallback to simulated data if no real data available
-    const roomCounts: Record<string, number> = {
-      'Hôtel Central': 25,
-      'Hôtel du Parc': 30,
-      'Hôtel des Alpes': 20,
-      'Hôtel de la Gare': 15,
-      'Hôtel du Lac': 18
-    };
-    
-    const count = roomCounts[hotelName] || 20;
-    const defaultCategories = roomCategories && roomCategories.length > 0 ? roomCategories : [
-      { id: 1, name: 'Simple', capacity: 1, surface: 18 },
-      { id: 2, name: 'Double', capacity: 2, surface: 25 },
-      { id: 3, name: 'Suite', capacity: 4, surface: 40 }
-    ];
-    
-    return Array.from({ length: count }, (_, i) => {
-      // Ensure we have at least one category
-      if (defaultCategories.length === 0) {
-        return {
-          id: `${hotelName}-room-${i + 1}`,
-          numero: `${i + 1}`,
-          category_id: 1,
-          category_name: 'Standard',
-          etage: Math.floor(i / 10) + 1
-        };
-      }
-      
-      // Calculate category index based on distribution, ensuring it's within bounds
-      const categoryIndex = Math.min(
-        i < count * 0.3 ? 0 : i < count * 0.7 ? 1 : 2,
-        defaultCategories.length - 1
-      );
-      const category = defaultCategories[categoryIndex];
-      
-      return {
-        id: `${hotelName}-room-${i + 1}`,
-        numero: `${i + 1}`,
-        category_id: category?.id || 1,
-        category_name: category?.name || 'Standard',
-        etage: Math.floor(i / 10) + 1
-      };
-    });
+    return [];
   };
 
   const getReservationsForRoom = (roomId: string, date: Date) => {
+    const dateStr = toDateStr(date);
+    const roomIdNum = parseInt(roomId, 10);
     return reservations.filter(reservation => {
-      const arrivee = new Date(reservation.dateArrivee);
-      const depart = new Date(reservation.dateDepart);
-      return date >= arrivee && date <= depart && 
-             reservation.hotel === roomId.split('-room-')[0];
+      // Correspondance par chambre_id (numérique) ou par numéro de chambre (fallback)
+      const matchesRoom = !isNaN(roomIdNum) && reservation.chambre_id
+        ? reservation.chambre_id === roomIdNum
+        : reservation.chambre === roomId;
+
+      if (!matchesRoom) return false;
+
+      // Comparaison de dates en string pour éviter les décalages UTC
+      const arriveeStr = reservation.dateArrivee?.substring(0, 10) ?? '';
+      const departStr = reservation.dateDepart?.substring(0, 10) ?? '';
+      return dateStr >= arriveeStr && dateStr <= departStr;
     });
   };
 
   // Obtenir l'état d'une chambre pour une date donnée
   const getRoomStatusForDate = (roomId: string, date: Date): RoomStatus => {
     const roomReservations = getReservationsForRoom(roomId, date);
-    const checkInCount = roomReservations.filter(r => {
-      const arrivee = new Date(r.dateArrivee);
-      return arrivee.toDateString() === date.toDateString();
-    }).length;
-    const checkOutCount = roomReservations.filter(r => {
-      const depart = new Date(r.dateDepart);
-      return depart.toDateString() === date.toDateString();
-    }).length;
+    const dateStr = toDateStr(date);
+
+    const checkInCount = roomReservations.filter(r =>
+      r.dateArrivee?.substring(0, 10) === dateStr
+    ).length;
+    const checkOutCount = roomReservations.filter(r =>
+      r.dateDepart?.substring(0, 10) === dateStr
+    ).length;
 
     // Vérifier s'il y a un état personnalisé pour cette chambre et cette date
-    const dateString = date.toISOString().split('T')[0];
-    const customState = roomStates.find(state => 
-      state.roomId === roomId && state.date === dateString
+    const customState = roomStates.find(state =>
+      state.roomId === roomId && state.date === dateStr
     );
 
     if (customState) {
@@ -287,10 +229,14 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
       };
     }
 
-    // Si la chambre est réservée, elle est occupée
+    // Déterminer le statut à partir des réservations réelles
     if (roomReservations.length > 0) {
+      let status: RoomStatusType = 'occupied';
+      if (checkInCount > 0 && checkOutCount > 0) status = 'occupied'; // même jour : sortant + entrant
+      else if (checkInCount > 0) status = 'checkin';
+      else if (checkOutCount > 0) status = 'checkout';
       return {
-        status: 'occupied',
+        status,
         reservations: roomReservations,
         checkInCount,
         checkOutCount
@@ -417,7 +363,7 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
 
   // Fonctions pour l'édition des états
   const openEditModal = (roomId: string, date: Date) => {
-    const dateString = date.toISOString().split('T')[0];
+    const dateString = toDateStr(date);
     const roomStatus = getRoomStatusForDate(roomId, date);
     
     // Permettre l'édition pour toutes les chambres, y compris celles occupées
