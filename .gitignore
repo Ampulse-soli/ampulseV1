@@ -103,3 +103,6 @@ scripts/output/
 scripts/logs/
 scripts/temp/
 check-worktree-*.log 
+
+# Auto Claude data directory
+.auto-claude/

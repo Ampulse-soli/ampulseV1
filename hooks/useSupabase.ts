@@ -601,7 +601,7 @@ export const useRooms = (hotelId?: number, options?: {
     }
   }
 
-  const updateRoomStatus = async (id: number, status: 'disponible' | 'occupee' | 'maintenance'): Promise<ApiResponse<Room>> => {
+  const updateRoomStatus = async (id: number, status: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage'): Promise<ApiResponse<Room>> => {
     try {
       if (!hotelId) {
         return { data: null, error: 'ID d\'hôtel requis', success: false }
@@ -2814,8 +2814,12 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
         updated_at: new Date().toISOString()
       }
 
+      // Log the insert data for debugging
+      console.log('🔧 Creating maintenance task with data:', JSON.stringify(insertData, null, 2))
+
       // TEMP: Using admin client for development to bypass RLS issues
       const client = process.env.NODE_ENV === 'development' ? supabaseAdmin : supabase
+      console.log('🔧 Using client:', process.env.NODE_ENV === 'development' ? 'supabaseAdmin' : 'supabase')
       
       const { data, error } = await client
         .from('maintenance_tasks')
@@ -2848,6 +2852,10 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la création de la tâche'
       setError(errorMessage)
       console.error('Error creating maintenance task:', err)
+      // Log more details for debugging
+      if (typeof err === 'object' && err !== null) {
+        console.error('Error details:', JSON.stringify(err, null, 2))
+      }
       return { data: null, error: errorMessage, success: false }
     }
   }, [user, hotelId])

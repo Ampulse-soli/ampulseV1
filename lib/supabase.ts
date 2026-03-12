@@ -242,7 +242,7 @@ export interface Database {
           hotel_id: number
           numero: string
           prix: number
-          statut: 'disponible' | 'occupee' | 'maintenance'
+          statut: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage'
           description: string | null
           floor: number | null
           room_size: number | null
@@ -261,7 +261,7 @@ export interface Database {
           hotel_id: number
           numero: string
           prix: number
-          statut?: 'disponible' | 'occupee' | 'maintenance'
+          statut?: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage'
           description?: string | null
           floor?: number | null
           room_size?: number | null
@@ -280,7 +280,7 @@ export interface Database {
           hotel_id?: number
           numero?: string
           prix?: number
-          statut?: 'disponible' | 'occupee' | 'maintenance'
+          statut?: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage'
           description?: string | null
           floor?: number | null
           room_size?: number | null
@@ -1466,7 +1466,7 @@ export interface RoomAvailabilityCheck {
 }
 
 export interface RoomFilters {
-  statut?: 'disponible' | 'occupee' | 'maintenance'
+  statut?: 'disponible' | 'occupee' | 'maintenance' | 'maintenance_disponible' | 'maintenance_occupee' | 'maintenance_hors_usage'
   floor?: number
   bed_type?: string
   limit?: number

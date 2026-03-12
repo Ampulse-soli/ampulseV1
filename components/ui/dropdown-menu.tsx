@@ -17,7 +17,7 @@ interface DropdownMenuContentProps {
 
 interface DropdownMenuItemProps {
   children: React.ReactNode;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   className?: string;
 }
 
@@ -106,13 +106,13 @@ export function DropdownMenuContent({ children, align = 'start', className = '' 
 export function DropdownMenuItem({ children, onClick, className = '' }: DropdownMenuItemProps) {
   const { setIsOpen } = React.useContext(DropdownMenuContext);
 
-  const handleClick = () => {
-    onClick?.();
+  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    onClick?.(e);
     setIsOpen(false);
   };
 
   return (
-    <div 
+    <div
       onClick={handleClick}
       className={`
         px-3 py-2 text-sm cursor-pointer hover:bg-gray-100 

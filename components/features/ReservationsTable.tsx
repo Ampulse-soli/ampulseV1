@@ -5,13 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
+import ReservationPDFModal from '../modals/ReservationPDFModal';
 
-import { 
-  Search, 
-  Filter, 
-  Calendar, 
-  User, 
-  Building2, 
+import {
+  Search,
+  Filter,
+  Calendar,
+  User,
+  Building2,
   Euro,
   Clock,
   CheckCircle,
@@ -22,7 +23,8 @@ import {
   Eye,
   FileDown,
   Plus,
-  X
+  X,
+  ArrowLeftRight
 } from 'lucide-react';
 import { Reservation, ProcessusReservation, Hotel, DocumentTemplate } from '../../types';
 
@@ -36,9 +38,10 @@ interface ReservationsTableProps {
   onEndCare?: (reservation: Reservation) => void;
   onUpdateReservation?: (reservation: Reservation) => void;
   onCancelReservation?: (reservation: Reservation) => void;
+  onChangeRoom?: (reservation: Reservation) => void;
 }
 
-export default function ReservationsTable({ reservations, processus, hotels = [], templates, onReservationSelect, onProlongReservation, onEndCare, onUpdateReservation, onCancelReservation }: ReservationsTableProps) {
+export default function ReservationsTable({ reservations, processus, hotels = [], templates, onReservationSelect, onProlongReservation, onEndCare, onUpdateReservation, onCancelReservation, onChangeRoom }: ReservationsTableProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -46,6 +49,8 @@ export default function ReservationsTable({ reservations, processus, hotels = []
   const [dateFilter, setDateFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedProcessus, setSelectedProcessus] = useState<ProcessusReservation | null>(null);
+  const [pdfReservation, setPdfReservation] = useState<Reservation | null>(null);
+  const [isPDFModalOpen, setIsPDFModalOpen] = useState(false);
 
   const getStatusColor = (statut: string) => {
     switch (statut) {
@@ -177,48 +182,16 @@ export default function ReservationsTable({ reservations, processus, hotels = []
     setSelectedProcessus(null);
   };
 
+  // Ouvrir le modal de génération de documents PDF
+  const handleOpenPDFModal = (reservation: Reservation) => {
+    setPdfReservation(reservation);
+    setIsPDFModalOpen(true);
+  };
+
   // Fonctions de gestion des réservations
   const handleConfirmReservation = async (reservation: Reservation) => {
-    try {
-      // Trouver le template de confirmation
-      const confirmationTemplate = templates.find(t => t.type === 'bon_reservation');
-      if (!confirmationTemplate) {
-        alert('Template de confirmation non trouvé');
-        return;
-      }
-
-      // Préparer les variables pour le template
-      const usagerName = reservation.usager || 'Usager non spécifié';
-      const hotelName = reservation.hotel || 'Hôtel non spécifié';
-      const chambreNum = reservation.chambre || 'Non spécifiée';
-      
-      const variables = {
-        usager: usagerName,
-        hotel: hotelName,
-        chambre: chambreNum,
-        dateArrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        dateDepart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        prix: reservation.prix.toString(),
-        prescripteur: reservation.prescripteur || 'Non spécifié',
-        conditions: 'Conditions standard'
-      };
-
-      // TODO: Implémenter la génération de PDF
-      // Generating PDF for reservation
-      // Using confirmation template
-      // Processing template variables
-      
-      // Simulation de génération de PDF
-      alert('Fonctionnalité de génération de PDF à implémenter');
-
-      // Mettre à jour le statut de la réservation
-      if (onUpdateReservation) {
-        onUpdateReservation({ ...reservation, statut: 'confirmed' });
-      }
-
-    } catch (error) {
-      // Error occurred during confirmation
-      alert('Erreur lors de la génération du PDF');
+    if (onUpdateReservation) {
+      onUpdateReservation({ ...reservation, statut: 'confirmed' });
     }
   };
 
@@ -483,6 +456,16 @@ export default function ReservationsTable({ reservations, processus, hotels = []
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenPDFModal(reservation)}
+                            className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700"
+                            title="Générer un document"
+                          >
+                            <FileDown className="h-4 w-4" />
+                          </Button>
                           
                           {reservation.statut === 'pending' && (
                             <Button
@@ -520,6 +503,18 @@ export default function ReservationsTable({ reservations, processus, hotels = []
                             </Button>
                           )}
                           
+                          {onChangeRoom && (reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onChangeRoom(reservation)}
+                              className="h-8 w-8 p-0 text-purple-600 hover:text-purple-700"
+                              title="Changer de chambre"
+                            >
+                              <ArrowLeftRight className="h-4 w-4" />
+                            </Button>
+                          )}
+
                           {onCancelReservation && (reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
                             <Button
                               variant="ghost"
@@ -635,6 +630,20 @@ export default function ReservationsTable({ reservations, processus, hotels = []
           </div>
         </div>
       )}
+
+      {/* Modal de génération de documents PDF */}
+      {isPDFModalOpen && pdfReservation && (
+        <ReservationPDFModal
+          isOpen={isPDFModalOpen}
+          onClose={() => {
+            setIsPDFModalOpen(false);
+            setPdfReservation(null);
+          }}
+          reservation={pdfReservation}
+          hotel={hotels.find(h => h.nom === pdfReservation.hotel)}
+          templates={templates}
+        />
+      )}
     </div>
   );
-} 
+}

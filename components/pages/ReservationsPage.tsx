@@ -7,6 +7,7 @@ import ReservationDetailPage from './ReservationDetailPage';
 import AvailabilitySearchPage from './AvailabilitySearchPage';
 import { ProlongationModal, EndCareModal } from '../modals/Modals';
 import NewReservationModal from '../modals/NewReservationModal';
+import ChangeRoomModal from '../modals/ChangeRoomModal';
 
 import { 
   CalendarDays, 
@@ -105,7 +106,7 @@ const fallbackReservations: ReservationWithDetails[] = [
     duree: 2,
     usagerDetails: { id: 3, nom: "Durand", prenom: "Pierre", telephone: "0555666777", email: "pierre.durand@email.com" },
     hotelDetails: { id: 3, nom: "Hôtel des Alpes", adresse: "789 Rue de la Montagne", ville: "Grenoble" },
-    chambreDetails: { id: 3, nom: "Leroy", prenom: "Claire", organisation: "Croix-Rouge" },
+    chambreDetails: { id: 3, numero: "302", type: "Simple" },
     notes: "Séjour terminé"
   }
 ];
@@ -187,6 +188,8 @@ export default function ReservationsPage({
   const [selectedReservationForDetail, setSelectedReservationForDetail] = useState<ReservationWithDetails | null>(null);
   const [isNewReservationModalOpen, setIsNewReservationModalOpen] = useState(false);
   const [isCreatingReservation, setIsCreatingReservation] = useState(false);
+  const [isChangeRoomModalOpen, setIsChangeRoomModalOpen] = useState(false);
+  const [selectedReservationForRoomChange, setSelectedReservationForRoomChange] = useState<ReservationWithDetails | null>(null);
 
   // Charger les données au montage du composant - seulement côté client
   useEffect(() => {
@@ -256,7 +259,7 @@ export default function ReservationsPage({
         .select(`
           *,
           usagers:usager_id(id, nom, prenom, telephone, email),
-          hotels:hotel_id(id, nom, adresse, ville),
+          hotels:hotel_id(id, nom, adresse, ville, code_postal),
           rooms:chambre_id(id, numero, bed_type, prix)
         `)
         .order('date_arrivee', { ascending: false });
@@ -322,10 +325,15 @@ export default function ReservationsPage({
           numero: reservation.rooms.numero, 
           type: reservation.rooms.bed_type || '' 
         } : undefined,
-        operateurDetails: reservation.operateur_id ? {
+        operateurDetails: reservation.operateurs_sociaux ? {
+          id: reservation.operateurs_sociaux.id,
+          nom: reservation.operateurs_sociaux.nom,
+          prenom: reservation.operateurs_sociaux.prenom,
+          organisation: reservation.operateurs_sociaux.organisation
+        } : reservation.operateur_id ? {
           id: reservation.operateur_id,
-          nom: 'Opérateur',
-          prenom: 'Non spécifié',
+          nom: '',
+          prenom: '',
           organisation: ''
         } : undefined
       })) || [];
@@ -529,6 +537,7 @@ export default function ReservationsPage({
               onEndCare={handleEndCare}
               onUpdateReservation={handleUpdateReservation}
               onCancelReservation={handleCancelReservation}
+              onChangeRoom={handleChangeRoom}
             />
             {isNewReservationModalOpen && (
               <NewReservationModal
@@ -774,6 +783,30 @@ export default function ReservationsPage({
     }
   };
 
+  const handleChangeRoom = (reservation: ReservationWithDetails) => {
+    setSelectedReservationForRoomChange(reservation);
+    setIsChangeRoomModalOpen(true);
+  };
+
+  const handleChangeRoomSuccess = (updatedFields: { id: number; chambre: string; chambre_id: number }) => {
+    setReservations(prev =>
+      prev.map(r =>
+        r.id === updatedFields.id
+          ? {
+              ...r,
+              chambre: updatedFields.chambre,
+              chambre_id: updatedFields.chambre_id,
+              chambreDetails: r.chambreDetails
+                ? { ...r.chambreDetails, numero: updatedFields.chambre, id: updatedFields.chambre_id }
+                : undefined,
+            }
+          : r
+      )
+    );
+    setIsChangeRoomModalOpen(false);
+    setSelectedReservationForRoomChange(null);
+  };
+
   const handleViewDetails = (reservation: ReservationWithDetails) => {
     console.log('Affichage des détails de la réservation:', reservation);
     setSelectedReservationForDetail(reservation);
@@ -845,6 +878,17 @@ export default function ReservationsPage({
           templates={templates}
         />
       )}
+
+      {/* Modal de changement de chambre */}
+      <ChangeRoomModal
+        isOpen={isChangeRoomModalOpen}
+        onClose={() => {
+          setIsChangeRoomModalOpen(false);
+          setSelectedReservationForRoomChange(null);
+        }}
+        reservation={selectedReservationForRoomChange}
+        onSuccess={handleChangeRoomSuccess}
+      />
 
       {/* Modal de nouvelle réservation */}
       <NewReservationModal

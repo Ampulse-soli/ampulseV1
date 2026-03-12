@@ -992,15 +992,14 @@ Merci de votre confiance.`,
     id: 3,
     nom: 'Prolongation de Réservation',
     type: 'prolongation_reservation',
-    description: 'Document de prolongation de séjour avec en-tête Voyages Services Plus',
+    description: 'Document de prolongation de séjour pour hébergement social',
     contenu: `PROLONGATION DE RÉSERVATION
 
 EN-TÊTE EXPÉDITEUR:
-Expéditeur (NOUVELLE ADRESSE)
-Voyages Services Plus
-Tour Liberty 17 place des Reflets
-92400 Courbevoie
-Email: reservation@vesta-operateursolidaire.fr
+Expéditeur
+{{nom_etablissement}}
+{{adresse_etablissement}}
+Email: {{email_etablissement}}
 
 STRUCTURE DU DOCUMENT:
 
@@ -1199,7 +1198,7 @@ Date: {{date_signature}}`,
     dateModification: '2024-01-15',
     version: '1.0',
     format: 'pdf',
-    enTete: 'Voyages Services Plus - Prolongation de Réservation',
+    enTete: '{{nom_etablissement}} - Prolongation de Réservation',
     piedDePage: 'Document généré le {{date_generation}} - Page 1/1'
   });
 
@@ -1208,15 +1207,14 @@ Date: {{date_signature}}`,
     id: 4,
     nom: 'Bon de Confirmation',
     type: 'bon_reservation',
-    description: 'Confirmation de réservation avec en-tête Voyages Services Plus',
+    description: 'Confirmation de réservation pour hébergement social',
     contenu: `CONFIRMATION DE RÉSERVATION
 
 EN-TÊTE EXPÉDITEUR:
-Expéditeur (NOUVELLE ADRESSE)
-Voyages Services Plus
-Tour Liberty 17 place des Reflets
-92400 Courbevoie
-Email: reservation@vesta-operateursolidaire.fr
+Expéditeur
+{{nom_etablissement}}
+{{adresse_etablissement}}
+Email: {{email_etablissement}}
 
 STRUCTURE DU DOCUMENT:
 
@@ -1414,7 +1412,7 @@ Date: {{date_signature}}`,
     dateModification: '2024-01-15',
     version: '1.0',
     format: 'pdf',
-    enTete: 'Voyages Services Plus - Confirmation de Réservation',
+    enTete: '{{nom_etablissement}} - Confirmation de Réservation',
     piedDePage: 'Document généré le {{date_generation}} - Page 1/1'
   });
 
@@ -1423,15 +1421,14 @@ Date: {{date_signature}}`,
     id: 5,
     nom: 'Fin de Prise en Charge',
     type: 'fin_prise_charge',
-    description: 'Document de fin de prise en charge avec en-tête Voyages Services Plus',
+    description: 'Document de fin de prise en charge pour hébergement social',
     contenu: `FIN DE PRISE EN CHARGE
 
 EN-TÊTE EXPÉDITEUR:
-Expéditeur (NOUVELLE ADRESSE)
-Voyages Services Plus
-Tour Liberty 17 place des Reflets
-92400 Courbevoie
-Email: reservation@vesta-operateursolidaire.fr
+Expéditeur
+{{nom_etablissement}}
+{{adresse_etablissement}}
+Email: {{email_etablissement}}
 
 STRUCTURE DU DOCUMENT:
 
@@ -1606,7 +1603,7 @@ Date: {{date_signature}}`,
     dateModification: '2024-01-15',
     version: '1.0',
     format: 'pdf',
-    enTete: 'Voyages Services Plus - Fin de Prise en Charge',
+    enTete: '{{nom_etablissement}} - Fin de Prise en Charge',
     piedDePage: 'Document généré le {{date_generation}} - Page 1/1'
   });
 

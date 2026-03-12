@@ -25,6 +25,7 @@ interface MaintenanceTaskFormProps {
   onTaskCreated?: () => void;
   onCancel?: () => void;
   className?: string;
+  createTask?: (taskData: any) => Promise<any>;
 }
 
 interface TaskFormData {
@@ -42,9 +43,11 @@ export default function MaintenanceTaskForm({
   currentUserId,
   onTaskCreated,
   onCancel,
-  className = ""
+  className = "",
+  createTask: createTaskProp
 }: MaintenanceTaskFormProps) {
-  const { createTask } = useMaintenanceTasks(currentHotelId);
+  const localHook = useMaintenanceTasks(currentHotelId);
+  const createTask = createTaskProp || localHook.createTask;
   const { addNotification } = useNotifications();
   
   const [formData, setFormData] = useState<TaskFormData>({
@@ -88,14 +91,25 @@ export default function MaintenanceTaskForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    // Debug logging
+    console.log('📋 MaintenanceTaskForm - handleSubmit called');
+    console.log('📋 Props: selectedRoomId=', selectedRoomId, ', currentHotelId=', currentHotelId);
+    
     if (!validateForm()) {
+      console.log('📋 Form validation failed');
       addNotification('error', 'Veuillez corriger les erreurs dans le formulaire');
       return;
     }
     
-    if (!selectedRoomId || !currentHotelId) {
-      addNotification('error', 'Informations de chambre ou d\'hôtel manquantes');
+    if (!currentHotelId) {
+      console.log('📋 Missing currentHotelId');
+      addNotification('error', 'ID d\'hôtel manquant - veuillez sélectionner un établissement');
       return;
+    }
+    
+    // selectedRoomId is now optional - tasks can be general hotel tasks
+    if (!selectedRoomId) {
+      console.log('📋 No room selected, creating hotel-level task');
     }
     
     setLoading(true);
@@ -108,8 +122,10 @@ export default function MaintenanceTaskForm({
         responsable: formData.responsable?.trim() || null,
         date_echeance: formData.date_echeance || null,
         notes: formData.notes?.trim() || null,
-        room_id: selectedRoomId
+        room_id: selectedRoomId || null  // Optional - can be null for hotel-level tasks
       };
+      
+      console.log('📋 Creating task with data:', taskData);
       
       const result = await createTask(taskData);
       

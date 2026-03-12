@@ -339,6 +339,9 @@ export default function RoomFormModal({
                       <option value="disponible">Disponible</option>
                       <option value="occupee">Occupée</option>
                       <option value="maintenance">En maintenance</option>
+                      <option value="maintenance_disponible">En maintenance disponible</option>
+                      <option value="maintenance_occupee">En maintenance occupée</option>
+                      <option value="maintenance_hors_usage">En maintenance hors d&apos;usage</option>
                     </select>
                   </div>
 

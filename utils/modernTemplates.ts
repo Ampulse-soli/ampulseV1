@@ -175,14 +175,14 @@ export const getModernTemplate = (type: string): string => {
         <div class="content">
             <!-- En-tête expéditeur -->
             <div class="sender-info">
-                <h3>Expéditeur (NOUVELLE ADRESSE)</h3>
+                <h3>Expéditeur</h3>
                 <div class="sender-details">
-                    <div><strong>Voyages Services Plus</strong></div>
-                    <div>Tour Liberty 17 place des Reflets</div>
-                    <div>92400 Courbevoie</div>
-                    <div>reservation@vesta-operateursolidaire.fr</div>
-                    <div>SIRET: [SIRET de l'entreprise]</div>
-                    <div>TVA Intracommunautaire: [Numéro TVA VSP]</div>
+                    <div><strong>{{nom_etablissement}}</strong></div>
+                    <div>{{adresse_etablissement}}</div>
+                    <div>{{email_etablissement}}</div>
+                    <div>Tél: {{telephone_etablissement}}</div>
+                    <div>SIRET: {{siret_etablissement}}</div>
+                    <div>TVA Intracommunautaire: {{tva_etablissement}}</div>
                 </div>
             </div>
 
@@ -272,7 +272,7 @@ export const getModernTemplate = (type: string): string => {
                     <span>{{sous_total_ht}} €</span>
                 </div>
                 <div class="total-row">
-                    <span>TVA (20%):</span>
+                    <span>TVA (0% - art. 293B CGI):</span>
                     <span>{{tva}} €</span>
                 </div>
                 <div class="total-row final">
@@ -424,7 +424,7 @@ export const getModernTemplate = (type: string): string => {
     <div class="container">
         <div class="header">
             <h1>BON DE RÉSERVATION</h1>
-            <div class="subtitle">Voyages Services Plus - Hébergement Social</div>
+            <div class="subtitle">{{nom_etablissement}} - Hébergement Social</div>
         </div>
         
         <div class="content">
@@ -503,21 +503,81 @@ export const getModernTemplate = (type: string): string => {
                     </div>
                     <div class="info-item">
                         <span class="info-label">Total:</span>
-                        <span class="info-value">{{total_ttc}} €</span>
+                        <span class="info-value">{{total}} €</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Prise en charge:</span>
+                        <span class="info-value">{{prise_charge}} €</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Reste à charge:</span>
+                        <span class="info-value">{{reste_charge}} €</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>👤 Bénéficiaire</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Nom:</span>
+                        <span class="info-value">{{nom_beneficiaire}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Prénom:</span>
+                        <span class="info-value">{{prenom_beneficiaire}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Date de naissance:</span>
+                        <span class="info-value">{{date_naissance}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Nationalité:</span>
+                        <span class="info-value">{{nationalite}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Téléphone:</span>
+                        <span class="info-value">{{telephone_beneficiaire}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Email:</span>
+                        <span class="info-value">{{email_beneficiaire}}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>👥 Occupants ({{nombre_personnes}} personne(s))</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Chef de famille:</span>
+                        <span class="info-value">{{chef_famille}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Occupant 2:</span>
+                        <span class="info-value">{{occupant_1}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Occupant 3:</span>
+                        <span class="info-value">{{occupant_2}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Occupant 4:</span>
+                        <span class="info-value">{{occupant_3}}</span>
                     </div>
                 </div>
             </div>
 
             <div class="highlight-box">
                 <h3>✅ Réservation Confirmée</h3>
-                <p>Cette réservation a été validée et confirmée par Voyages Services Plus.</p>
+                <p>Cette réservation a été validée et confirmée par {{nom_etablissement}}.</p>
             </div>
         </div>
 
         <div class="footer">
             <div class="qr-code">QR CODE</div>
             <p>Document généré automatiquement par le système SoliReserve</p>
-            <p>Voyages Services Plus - Tour Liberty 17 place des Reflets, 92400 Courbevoie</p>
+            <p>{{nom_etablissement}} - {{adresse_etablissement}}</p>
         </div>
     </div>
 </body>
@@ -634,7 +694,7 @@ export const getModernTemplate = (type: string): string => {
     <div class="container">
         <div class="header">
             <h1>PROLONGATION DE RÉSERVATION</h1>
-            <div class="subtitle">Voyages Services Plus - Hébergement Social</div>
+            <div class="subtitle">{{nom_etablissement}} - Hébergement Social</div>
         </div>
         
         <div class="content">
@@ -693,6 +753,42 @@ export const getModernTemplate = (type: string): string => {
             </div>
 
             <div class="section">
+                <h2>🏨 Hébergement</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Établissement:</span>
+                        <span class="info-value">{{nom_hotel}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Chambre:</span>
+                        <span class="info-value">{{numero_chambre}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Prescripteur:</span>
+                        <span class="info-value">{{organisme_prescripteur}}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>👥 Occupants ({{nombre_personnes}} personne(s))</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Occupant principal:</span>
+                        <span class="info-value">{{occupant_principal}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Occupant 2:</span>
+                        <span class="info-value">{{occupant_2}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Occupant 3:</span>
+                        <span class="info-value">{{occupant_3}}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
                 <h2>📝 Motif de Prolongation</h2>
                 <div class="info-item">
                     <span class="info-value">{{motif_prolongation}}</span>
@@ -701,14 +797,14 @@ export const getModernTemplate = (type: string): string => {
 
             <div class="highlight-box">
                 <h3>✅ Prolongation Validée</h3>
-                <p>Cette prolongation a été validée et confirmée par Voyages Services Plus.</p>
+                <p>Cette prolongation a été validée et confirmée par {{nom_etablissement}}.</p>
             </div>
         </div>
 
         <div class="footer">
             <div class="qr-code">QR CODE</div>
             <p>Document généré automatiquement par le système SoliReserve</p>
-            <p>Voyages Services Plus - Tour Liberty 17 place des Reflets, 92400 Courbevoie</p>
+            <p>{{nom_etablissement}} - {{adresse_etablissement}}</p>
         </div>
     </div>
 </body>
@@ -825,7 +921,7 @@ export const getModernTemplate = (type: string): string => {
     <div class="container">
         <div class="header">
             <h1>FIN DE PRISE EN CHARGE</h1>
-            <div class="subtitle">Voyages Services Plus - Hébergement Social</div>
+            <div class="subtitle">{{nom_etablissement}} - Hébergement Social</div>
         </div>
         
         <div class="content">
@@ -884,9 +980,60 @@ export const getModernTemplate = (type: string): string => {
             </div>
 
             <div class="section">
+                <h2>📋 Prescripteur / Financeur</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Organisme:</span>
+                        <span class="info-value">{{nom_destinataire}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Email:</span>
+                        <span class="info-value">{{email_destinataire}}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Durée totale:</span>
+                        <span class="info-value">{{duree_totale}} nuits</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Motif de fin:</span>
+                        <span class="info-value">{{motif_fin_charge}}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>💰 Récapitulatif Financier</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Total facturé:</span>
+                        <span class="info-value">{{total_facture}} €</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Prise en charge:</span>
+                        <span class="info-value">{{total_prise_charge}} €</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Montant réglé:</span>
+                        <span class="info-value">{{montant_regle}} €</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Solde restant:</span>
+                        <span class="info-value">{{solde}} €</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
                 <h2>⚠️ Instructions de Libération</h2>
                 <div class="highlight-box">
                     <h3>Les occupants devront libérer leur chambre avant midi le {{date_limite_liberation}}</h3>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>📝 Observations</h2>
+                <div class="info-item">
+                    <span class="info-value">{{observations}}</span>
                 </div>
             </div>
 
@@ -901,7 +1048,7 @@ export const getModernTemplate = (type: string): string => {
         <div class="footer">
             <div class="qr-code">QR CODE</div>
             <p>Document généré automatiquement par le système SoliReserve</p>
-            <p>Voyages Services Plus - Tour Liberty 17 place des Reflets, 92400 Courbevoie</p>
+            <p>{{nom_etablissement}} - {{adresse_etablissement}}</p>
         </div>
     </div>
 </body>

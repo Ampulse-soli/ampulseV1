@@ -316,6 +316,9 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
                   <option value="disponible">Disponibles</option>
                   <option value="occupee">Occupées</option>
                   <option value="maintenance">En maintenance</option>
+                  <option value="maintenance_disponible">Maintenance disponible</option>
+                  <option value="maintenance_occupee">Maintenance occupée</option>
+                  <option value="maintenance_hors_usage">Hors d&apos;usage</option>
                 </select>
               </div>
               

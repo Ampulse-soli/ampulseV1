@@ -11,6 +11,15 @@ export interface Hotel {
   chambresTotal: number;
   chambresOccupees: number;
   tauxOccupation: number;
+  // Champs étendus de la base de données
+  siret?: string;
+  tvaIntracommunautaire?: string;
+  directeur?: string;
+  telephoneDirecteur?: string;
+  emailDirecteur?: string;
+  capacite?: number;
+  iban?: string;
+  bic?: string;
 }
 
 export interface Room {
@@ -182,6 +191,11 @@ export interface Reservation {
   prescripteur: string;
   prix: number;
   duree: number;
+  // IDs optionnels venant de la base de données
+  usager_id?: number;
+  chambre_id?: number;
+  hotel_id?: number;
+  operateur_id?: number;
 }
 
 export interface OperateurSocial {
@@ -197,6 +211,14 @@ export interface OperateurSocial {
   nombreReservations: number;
   dateCreation: string;
   notes?: string;
+  // Champs étendus de la base de données
+  siret?: string;
+  adresse?: string;
+  responsable?: string;
+  telephoneResponsable?: string;
+  emailResponsable?: string;
+  agrement?: string;
+  dateAgrement?: string;
 }
 
 // Interface pour les tarifs mensuels
@@ -672,4 +694,117 @@ export interface ClientSearchFilters {
   date_creation_fin?: string;
   segment_id?: number;
   limit?: number;
-} 
+}
+
+// ============================================================
+// STATUTS DE MAINTENANCE DES CHAMBRES
+// ============================================================
+
+// Type pour les statuts de maintenance des chambres
+export type RoomMaintenanceStatus = 
+  | 'disponible' 
+  | 'occupee' 
+  | 'maintenance' 
+  | 'maintenance_disponible' 
+  | 'maintenance_occupee' 
+  | 'maintenance_hors_usage';
+
+// Constantes pour les statuts de maintenance
+export const ROOM_MAINTENANCE_STATUSES = {
+  DISPONIBLE: 'disponible',
+  OCCUPEE: 'occupee',
+  MAINTENANCE: 'maintenance',
+  MAINTENANCE_DISPONIBLE: 'maintenance_disponible',
+  MAINTENANCE_OCCUPEE: 'maintenance_occupee', 
+  MAINTENANCE_HORS_USAGE: 'maintenance_hors_usage'
+} as const;
+
+// Labels français pour l'interface utilisateur
+export const MAINTENANCE_STATUS_LABELS = {
+  'disponible': 'Disponible',
+  'occupee': 'Occupée',
+  'maintenance': 'En maintenance',
+  'maintenance_disponible': 'En maintenance disponible',
+  'maintenance_occupee': 'En maintenance occupée',
+  'maintenance_hors_usage': 'En maintenance hors d\'usage'
+} as const;
+
+// Descriptions détaillées pour les nouveaux statuts de maintenance
+export const MAINTENANCE_STATUS_DESCRIPTIONS = {
+  'maintenance_disponible': 'Chambre sous maintenance légère mais reste réservable (ex: retouche peinture)',
+  'maintenance_occupee': 'Chambre en maintenance pendant qu\'elle est occupée par un usager',
+  'maintenance_hors_usage': 'Chambre en maintenance lourde et totalement indisponible (panne majeure)'
+} as const;
+
+// Interface pour les informations de maintenance enrichies
+export interface MaintenanceStatusInfo {
+  status: RoomMaintenanceStatus;
+  label: string;
+  description?: string;
+  color: string;
+  bgColor: string;
+  icon: string;
+  canBeReserved: boolean;
+  priorityLevel: 'low' | 'medium' | 'high' | 'critical';
+}
+
+// Configuration des couleurs et propriétés pour chaque statut
+export const MAINTENANCE_STATUS_CONFIG: Record<RoomMaintenanceStatus, MaintenanceStatusInfo> = {
+  'disponible': {
+    status: 'disponible',
+    label: 'Disponible',
+    color: 'text-green-700',
+    bgColor: 'bg-green-100',
+    icon: 'check-circle',
+    canBeReserved: true,
+    priorityLevel: 'low'
+  },
+  'occupee': {
+    status: 'occupee',
+    label: 'Occupée',
+    color: 'text-blue-700',
+    bgColor: 'bg-blue-100',
+    icon: 'user',
+    canBeReserved: false,
+    priorityLevel: 'low'
+  },
+  'maintenance': {
+    status: 'maintenance',
+    label: 'En maintenance',
+    color: 'text-orange-700',
+    bgColor: 'bg-orange-100',
+    icon: 'wrench',
+    canBeReserved: false,
+    priorityLevel: 'medium'
+  },
+  'maintenance_disponible': {
+    status: 'maintenance_disponible',
+    label: 'En maintenance disponible',
+    description: 'Chambre sous maintenance légère mais reste réservable',
+    color: 'text-yellow-700',
+    bgColor: 'bg-yellow-100',
+    icon: 'alert-triangle',
+    canBeReserved: true,
+    priorityLevel: 'low'
+  },
+  'maintenance_occupee': {
+    status: 'maintenance_occupee',
+    label: 'En maintenance occupée',
+    description: 'Chambre en maintenance pendant qu\'elle est occupée',
+    color: 'text-purple-700',
+    bgColor: 'bg-purple-100',
+    icon: 'user-cog',
+    canBeReserved: false,
+    priorityLevel: 'medium'
+  },
+  'maintenance_hors_usage': {
+    status: 'maintenance_hors_usage',
+    label: 'En maintenance hors d\'usage',
+    description: 'Chambre en maintenance lourde et totalement indisponible',
+    color: 'text-red-700',
+    bgColor: 'bg-red-100',
+    icon: 'x-circle',
+    canBeReserved: false,
+    priorityLevel: 'critical'
+  }
+}; 
