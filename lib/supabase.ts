@@ -1648,3 +1648,188 @@ export interface IndividuStats {
   has_chef_famille: boolean
   relations_summary: Record<string, number>
 }
+// =============================================
+// TYPES COMPTABILITÉ
+// =============================================
+
+export interface TauxTva {
+  id: number
+  hotel_id: number | null
+  nom: string
+  taux: number
+  type: 'normal' | 'reduit' | 'super_reduit' | 'zero' | 'exonere'
+  actif: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ComptesComptables {
+  id: number
+  hotel_id: number | null
+  numero: string
+  nom: string
+  type: 'actif' | 'passif' | 'charge' | 'produit'
+  actif: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CentreAnalytique {
+  id: number
+  hotel_id: number | null
+  code: string
+  nom: string
+  type: 'etablissement' | 'service' | 'projet'
+  budget: number
+  actif: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface JournalComptable {
+  id: number
+  hotel_id: number
+  code: string
+  nom: string
+  type: 'VTE' | 'RGL' | 'OD' | 'CAI'
+  actif: boolean
+  created_at: string
+}
+
+export interface Facture {
+  id: number
+  hotel_id: number
+  numero: string
+  type: 'standard' | 'proforma' | 'groupe' | 'avoir'
+  client_id: number | null
+  client_nom: string | null
+  client_email: string | null
+  client_adresse: string | null
+  client_siret: string | null
+  reservation_id: number | null
+  operateur_id: number | null
+  facture_originale_id: number | null
+  date_emission: string
+  date_echeance: string | null
+  montant_ht: number
+  montant_tva: number
+  montant_ttc: number
+  montant_paye: number
+  statut: 'brouillon' | 'emise' | 'payee' | 'partiellement_payee' | 'annulee' | 'en_retard'
+  notes: string | null
+  reference_externe: string | null
+  conditions_paiement: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LigneFacture {
+  id: number
+  facture_id: number
+  description: string
+  quantite: number
+  prix_unitaire_ht: number
+  taux_tva_id: number | null
+  taux_tva_valeur: number
+  remise_pourcentage: number
+  montant_ht: number
+  montant_tva: number
+  montant_ttc: number
+  centre_analytique_id: number | null
+  ordre: number
+  created_at: string
+}
+
+export interface Paiement {
+  id: number
+  facture_id: number
+  hotel_id: number
+  date_paiement: string
+  montant: number
+  moyen_paiement: 'especes' | 'cb' | 'cheque' | 'virement' | 'carte_cadeau' | 'ota'
+  statut: 'en_attente' | 'valide' | 'annule' | 'rembourse'
+  reference: string | null
+  notes: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EcritureComptable {
+  id: number
+  journal_id: number | null
+  hotel_id: number
+  date_ecriture: string
+  numero_ecriture: string | null
+  piece_reference: string | null
+  libelle: string
+  compte_debit: string | null
+  compte_credit: string | null
+  montant: number
+  facture_id: number | null
+  paiement_id: number | null
+  statut: 'brouillon' | 'valide' | 'cloture'
+  centre_analytique_id: number | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  // Relations jointes
+  journal?: JournalComptable
+  facture?: Facture
+}
+
+export interface ExportComptable {
+  id: number
+  hotel_id: number
+  type_export: 'fec' | 'csv' | 'sage' | 'ebp' | 'xml'
+  periode_debut: string
+  periode_fin: string
+  nb_ecritures: number
+  fichier_nom: string | null
+  fichier_url: string | null
+  statut: 'genere' | 'telecharge' | 'archive'
+  created_by: string | null
+  created_at: string
+}
+
+export interface ParametresComptables {
+  id: number
+  hotel_id: number
+  prefixe_facture: string
+  sequence_facture: number
+  taux_tva_defaut: number
+  compte_ventes: string
+  compte_tva_collectee: string
+  compte_clients: string
+  devise: string
+  pied_page_facture: string | null
+  conditions_paiement_defaut: string | null
+  logo_facture_url: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface TaxeSejour {
+  id: number
+  hotel_id: number
+  periode_debut: string
+  periode_fin: string
+  montant_par_nuit: number
+  nombre_nuitees: number
+  montant_total: number
+  statut: 'calcule' | 'declare' | 'paye'
+  notes: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Types étendus avec relations
+export interface FactureWithDetails extends Facture {
+  lignes?: LigneFacture[]
+  paiements?: Paiement[]
+}
+
+export interface PaiementWithFacture extends Paiement {
+  facture?: Facture
+}
