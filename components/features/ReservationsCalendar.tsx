@@ -518,32 +518,30 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
           scrollbar-width: auto;
           scrollbar-color: #64748b #f1f5f9;
         }
-        /* Force scrollbar to be always visible */
-        .custom-scrollbar {
-          overflow-y: scroll !important;
+        /* Custom scrollbar styles for calendar grid */
+        .custom-scrollbar-calendar {
+          scrollbar-width: auto;
+          scrollbar-color: #64748b #f1f5f9;
         }
-        
-        /* Custom scrollbar styles for horizontal scroll only */
-        .custom-scrollbar-horizontal::-webkit-scrollbar {
-          width: 0px;
+        .custom-scrollbar-calendar::-webkit-scrollbar {
+          width: 12px;
           height: 12px;
         }
-        .custom-scrollbar-horizontal::-webkit-scrollbar-track {
+        .custom-scrollbar-calendar::-webkit-scrollbar-track {
           background: #f1f5f9;
           border-radius: 6px;
+          box-shadow: inset 0 0 3px rgba(0,0,0,0.1);
         }
-        .custom-scrollbar-horizontal::-webkit-scrollbar-thumb {
+        .custom-scrollbar-calendar::-webkit-scrollbar-thumb {
           background: #64748b;
           border-radius: 6px;
           border: 2px solid #f1f5f9;
         }
-        .custom-scrollbar-horizontal::-webkit-scrollbar-thumb:hover {
+        .custom-scrollbar-calendar::-webkit-scrollbar-thumb:hover {
           background: #475569;
         }
-        /* Firefox horizontal scrollbar */
-        .custom-scrollbar-horizontal {
-          scrollbar-width: thin;
-          scrollbar-color: #64748b #f1f5f9;
+        .custom-scrollbar-calendar::-webkit-scrollbar-corner {
+          background: #f1f5f9;
         }
       `}</style>
              <div className="flex items-center justify-between">
@@ -707,15 +705,18 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
               <CardContent className="p-6">
                 {/* Conteneur responsive avec scroll horizontal et vertical */}
                 <div className="w-full border border-gray-200 rounded-lg overflow-hidden shadow-inner">
-                  {/* Wrapper avec overflow horizontal SEULEMENT */}
-                  <div className="overflow-x-auto overflow-y-hidden custom-scrollbar-horizontal">
-                    {/* Conteneur avec largeur minimale pour forcer le scroll */}
-                    <div className="min-w-fit" style={{ minWidth: `${120 + (dayHeaders.length * 36)}px` }}>
-                      
-                      {/* En-têtes des jours du mois - FIXES, ne scrollent pas verticalement */}
-                      <div className="flex border-b-2 border-gray-300 bg-gradient-to-r from-gray-50 to-gray-100">
-                        {/* Colonne des chambres - sticky */}
-                        <div className="sticky left-0 z-20 bg-gradient-to-r from-gray-50 to-gray-100 border-r-2 border-gray-300 w-32 sm:w-36 lg:w-40 flex-shrink-0 shadow-sm">
+                  {/* Conteneur unique avec scroll horizontal ET vertical */}
+                  <div
+                    className="overflow-auto max-h-[450px] custom-scrollbar-calendar"
+                    style={{ maxHeight: '450px' }}
+                  >
+                    {/* Conteneur avec largeur minimale pour forcer le scroll horizontal */}
+                    <div style={{ minWidth: `${160 + (dayHeaders.length * 56)}px` }}>
+
+                      {/* En-têtes des jours du mois - sticky en haut */}
+                      <div className="sticky top-0 z-20 flex border-b-2 border-gray-300 bg-gradient-to-r from-gray-50 to-gray-100">
+                        {/* Colonne des chambres - sticky gauche ET haut */}
+                        <div className="sticky left-0 z-30 bg-gradient-to-r from-gray-50 to-gray-100 border-r-2 border-gray-300 w-32 sm:w-36 lg:w-40 flex-shrink-0 shadow-sm">
                           <div className="text-xs font-bold text-gray-700 py-2 px-2 flex items-center">
                             <Bed className="h-3 w-3 mr-1 text-gray-600" />
                             Ch.
@@ -752,8 +753,8 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
                         </div>
                       </div>
 
-                      {/* Grille du calendrier par chambre avec scroll vertical UNIQUEMENT */}
-                      <div className="max-h-[350px] min-h-[350px] overflow-y-scroll custom-scrollbar bg-white">
+                      {/* Grille du calendrier par chambre */}
+                      <div className="bg-white">
                         {getFilteredRooms(selectedHotel, selectedRoomType).map((room, roomIndex) => (
                           <div key={room.id} className={`flex border-b border-gray-200 transition-colors duration-150 ${
                             roomIndex % 2 === 0 ? 'hover:bg-blue-50' : 'bg-gray-25 hover:bg-blue-50'

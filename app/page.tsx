@@ -510,7 +510,7 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
           onTabChange={setActiveTab}
           features={features}
         />
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-6 min-w-0 overflow-x-hidden">
           {renderMainContent()}
         </main>
       </div>
