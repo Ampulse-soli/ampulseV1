@@ -709,7 +709,7 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
           {isEnabled('compta_kpi') && <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
             {[
               { label: "Chiffre d'affaires", value: `${Math.round(current.kpis.chiffreAffaires).toLocaleString('fr-FR')} €`, sub: `${current.kpis.totalFactures} factures`, color: 'text-teal-600', bg: 'bg-teal-50' },
-              { label: 'Encaissé', value: `${Math.round(current.kpis.montantEncaisse).toLocaleString('fr-FR')} €`, sub: `${current.kpis.facturesPayees} payées`, color: 'text-green-600', bg: 'bg-green-50' },
+              { label: 'Encaissé', value: `${Math.round(current.kpis.montantEncaisse).toLocaleString('fr-FR')} €`, sub: `${current.kpis.facturesPayees} avec paiement`, color: 'text-green-600', bg: 'bg-green-50' },
               { label: 'Restant dû', value: `${Math.round(current.kpis.montantRestant).toLocaleString('fr-FR')} €`, sub: `${current.kpis.facturesEnRetard} en retard`, color: 'text-red-600', bg: 'bg-red-50' },
               { label: 'En attente', value: String(current.kpis.facturesEnAttente), sub: 'factures à encaisser', color: 'text-amber-600', bg: 'bg-amber-50' },
             ].map(item => (
@@ -842,6 +842,7 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
                     <tbody>
                       {current.recentFactures.map(f => {
                         const statutStyle: Record<string, string> = {
+                          emise: 'bg-indigo-100 text-indigo-700',
                           payee: 'bg-green-100 text-green-700',
                           envoyee: 'bg-blue-100 text-blue-700',
                           brouillon: 'bg-gray-100 text-gray-600',
@@ -850,7 +851,7 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
                           annulee: 'bg-gray-100 text-gray-500',
                         };
                         const statutLabel: Record<string, string> = {
-                          payee: 'Payée', envoyee: 'Envoyée', brouillon: 'Brouillon',
+                          emise: 'Émise', payee: 'Payée', envoyee: 'Envoyée', brouillon: 'Brouillon',
                           partiellement_payee: 'Partielle', en_retard: 'En retard', annulee: 'Annulée',
                         };
                         return (
