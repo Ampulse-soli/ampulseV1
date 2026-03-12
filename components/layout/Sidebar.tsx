@@ -97,16 +97,22 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
   }
 
   const tabs = [
-    { 
-      id: 'reservations-disponibilite', 
-      label: 'Tableau de bord', 
-      icon: LayoutDashboard, 
+    {
+      id: 'reservations-disponibilite',
+      label: 'Tableau de bord',
+      icon: LayoutDashboard,
       alwaysVisible: true
     },
-    { 
-      id: 'reservations-liste', 
-      label: 'Réservations', 
-      icon: ClipboardList, 
+    {
+      id: 'reservations-calendrier',
+      label: 'Calendrier',
+      icon: CalendarDays,
+      alwaysVisible: true
+    },
+    {
+      id: 'reservations-liste',
+      label: 'Réservations',
+      icon: ClipboardList,
       alwaysVisible: true
     },
     {

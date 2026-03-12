@@ -449,46 +449,6 @@ export default function ReservationsPage({
 
     return (
       <div className="space-y-4">
-        {/* Sélecteur de vue */}
-        {showTabSelector && (
-          <div className="bg-white rounded-lg shadow-sm p-1 inline-flex">
-            <button
-              onClick={() => setActiveTab('availability-search')}
-              className={`px-3 py-2 rounded-md font-medium transition-colors flex items-center gap-2 text-sm ${
-                activeTab === 'availability-search'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-              }`}
-            >
-              <Search className="w-4 h-4" />
-              Disponibilité
-            </button>
-            <button
-              onClick={() => setActiveTab('reservations-calendar')}
-              className={`px-3 py-2 rounded-md font-medium transition-colors flex items-center gap-2 text-sm ${
-                activeTab === 'reservations-calendar'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-              }`}
-            >
-              <CalendarDays className="w-4 h-4" />
-              Calendrier
-            </button>
-            <button
-              onClick={() => setActiveTab('reservations-all')}
-              className={`px-3 py-2 rounded-md font-medium transition-colors flex items-center gap-2 text-sm ${
-                activeTab === 'reservations-all'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-              }`}
-            >
-              <List className="w-4 h-4" />
-              Réservations
-            </button>
-          </div>
-        )}
-
-        {/* Contenu selon l'onglet actif */}
         {renderTabContent()}
       </div>
     );
