@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import NotificationSystem from '../components/layout/NotificationSystem';
@@ -47,9 +47,15 @@ interface HomePageProps {
 
 function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelectedHotelProp, onHotelsLoaded }: HomePageProps) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const tabFromUrl = searchParams.get('tab');
-  
+
   const [activeTab, setActiveTab] = useState(tabFromUrl || 'reservations');
+
+  const handleTabChange = useCallback((tab: string) => {
+    setActiveTab(tab);
+    router.replace(`/?tab=${tab}`, { scroll: false });
+  }, [router]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -93,7 +99,7 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
       };
       
       const mappedTab = tabMapping[tabParam] || tabParam;
-      setActiveTab(mappedTab);
+      if (mappedTab !== activeTab) setActiveTab(mappedTab);
     }
   }, [searchParams]);
 
@@ -414,10 +420,10 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
         return <GestionEtablissementPage />;
 
       case 'analyses-donnees':
-        return <ReportsPage hotels={hotels} selectedHotelId={selectedHotel} onConfigureClick={() => setActiveTab('analyses-donnees-config')} />;
+        return <ReportsPage hotels={hotels} selectedHotelId={selectedHotel} onConfigureClick={() => handleTabChange('analyses-donnees-config')} />;
 
       case 'analyses-donnees-config':
-        return <AnalyticsConfigPage onBack={() => setActiveTab('analyses-donnees')} />;
+        return <AnalyticsConfigPage onBack={() => handleTabChange('analyses-donnees')} />;
 
       case 'maintenance':
         return (
@@ -511,7 +517,7 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
       <div className="flex">
         <Sidebar
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={handleTabChange}
           features={features}
         />
         <main className="flex-1 p-6 min-w-0">
