@@ -239,8 +239,8 @@ export function useAnalytics(
       const maintTerminees = maintenance.filter(m => m.statut === 'terminee').length;
 
       // ── Comptabilité KPIs ─────────────────────────────────────────────────
-      const facturesPayees = factures.filter(f => ['partiellement_payee', 'payee'].includes(f.statut)).length;
-      const facturesEnAttente = factures.filter(f => ['emise', 'envoyee', 'brouillon'].includes(f.statut)).length;
+      const facturesPayees = factures.filter(f => f.statut === 'payee').length;
+      const facturesEnAttente = factures.filter(f => ['envoyee', 'brouillon'].includes(f.statut)).length;
       const facturesEnRetard = factures.filter(f => f.statut === 'en_retard').length;
       const chiffreAffaires = factures.reduce((s, f) => s + (Number(f.montant_ttc) || 0), 0);
       const montantEncaisse = factures.reduce((s, f) => s + (Number(f.montant_paye) || 0), 0);
@@ -409,11 +409,11 @@ export function useAnalytics(
 
       // ── Factures par statut (pie) ─────────────────────────────────────────
       const statutColors: Record<string, string> = {
-        'emise': '#6366F1', 'payee': '#10B981', 'envoyee': '#3B82F6', 'brouillon': '#94A3B8',
+        'payee': '#10B981', 'envoyee': '#3B82F6', 'brouillon': '#94A3B8',
         'partiellement_payee': '#F59E0B', 'en_retard': '#EF4444', 'annulee': '#6B7280',
       };
       const statutLabels: Record<string, string> = {
-        'emise': 'Émise', 'payee': 'Payée', 'envoyee': 'Envoyée', 'brouillon': 'Brouillon',
+        'payee': 'Payée', 'envoyee': 'Envoyée', 'brouillon': 'Brouillon',
         'partiellement_payee': 'Partiellement payée', 'en_retard': 'En retard', 'annulee': 'Annulée',
       };
       const factStatutCount: Record<string, number> = {};
