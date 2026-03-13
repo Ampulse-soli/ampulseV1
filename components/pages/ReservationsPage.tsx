@@ -902,9 +902,21 @@ export default function ReservationsPage({
         onSubmit={async (reservationData) => {
           // Création de la réservation dans Supabase
           if (!useFallbackData) {
-            const { error } = await supabase.from('reservations').insert([reservationData]);
-            if (!error && typeof handleCreateReservationSuccess === 'function') {
-              await handleCreateReservationSuccess();
+            const { data: insertedData, error } = await supabase.from('reservations').insert([reservationData]).select();
+            if (!error) {
+              const created = insertedData?.[0];
+              logAuditEvent({
+                action: 'create',
+                module: 'reservation',
+                description: `Création d'une nouvelle réservation${created?.numero ? ' ' + created.numero : ''}`,
+                entity_id: created ? String(created.id) : undefined,
+                entity_label: created?.numero,
+                reservation_id: created?.id,
+                reservation_numero: created?.numero,
+              });
+              if (typeof handleCreateReservationSuccess === 'function') {
+                await handleCreateReservationSuccess();
+              }
             }
           }
         }}
