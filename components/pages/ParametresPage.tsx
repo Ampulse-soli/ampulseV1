@@ -160,10 +160,7 @@ export default function ParametresPage({
       case 'historique':
         return (
           <div className="space-y-6">
-            <ModificationHistory
-              reservations={reservations}
-              agents={agents}
-            />
+            <ModificationHistory />
           </div>
         );
 

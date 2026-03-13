@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase, supabaseAdmin } from '@/lib/supabase'
 import { useAuth } from './useAuth'
+import { logAuditEvent } from './useAuditLog'
 import type { 
   Hotel, 
   Room, 
@@ -135,6 +136,13 @@ export const useEstablishments = (options?: HookOptions) => {
 
       if (error) throw error
       setEstablishments(prev => [...prev, data])
+      logAuditEvent({
+        action: 'create',
+        module: 'hotel',
+        description: `Création de l'établissement "${data.nom}"`,
+        entity_id: String(data.id),
+        entity_label: data.nom,
+      })
       return { data, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la création de l\'établissement'
@@ -161,6 +169,14 @@ export const useEstablishments = (options?: HookOptions) => {
 
       if (error) throw error
       setEstablishments(prev => prev.map(hotel => hotel.id === id ? data : hotel))
+      logAuditEvent({
+        action: 'update',
+        module: 'hotel',
+        description: `Modification de l'établissement "${data.nom}"`,
+        details: `Champs modifiés : ${Object.keys(updates).filter(k => k !== 'updated_at').join(', ')}`,
+        entity_id: String(data.id),
+        entity_label: data.nom,
+      })
       return { data, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la mise à jour de l\'établissement'
@@ -182,6 +198,12 @@ export const useEstablishments = (options?: HookOptions) => {
 
         if (error) throw error
         setEstablishments(prev => prev.filter(hotel => hotel.id !== id))
+        logAuditEvent({
+          action: 'delete',
+          module: 'hotel',
+          description: `Suppression définitive de l'établissement #${id}`,
+          entity_id: String(id),
+        })
       } else {
         const { data, error } = await supabase
           .from('hotels')
@@ -193,6 +215,13 @@ export const useEstablishments = (options?: HookOptions) => {
 
         if (error) throw error
         setEstablishments(prev => prev.map(hotel => hotel.id === id ? data : hotel))
+        logAuditEvent({
+          action: 'delete',
+          module: 'hotel',
+          description: `Désactivation de l'établissement "${data.nom}"`,
+          entity_id: String(data.id),
+          entity_label: data.nom,
+        })
       }
 
       return { data: true, error: null, success: true }
@@ -356,6 +385,15 @@ export const useReservations = () => {
 
       if (error) throw error
       setReservations(prev => [data, ...prev])
+      logAuditEvent({
+        action: 'create',
+        module: 'reservation',
+        description: `Création de la réservation ${data.numero || '#' + data.id}`,
+        entity_id: String(data.id),
+        entity_label: data.numero || `RES-${data.id}`,
+        reservation_id: data.id,
+        reservation_numero: data.numero,
+      })
       return data
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la création de la réservation')
@@ -379,6 +417,18 @@ export const useReservations = () => {
 
       if (error) throw error
       setReservations(prev => prev.map(res => res.id === id ? data : res))
+      const changedFields = Object.keys(updates).filter(k => k !== 'updated_at')
+      const statusChange = updates.statut ? ` → statut: ${updates.statut}` : ''
+      logAuditEvent({
+        action: 'update',
+        module: 'reservation',
+        description: `Modification de la réservation ${data.numero || '#' + data.id}${statusChange}`,
+        details: `Champs modifiés : ${changedFields.join(', ')}`,
+        entity_id: String(data.id),
+        entity_label: data.numero || `RES-${data.id}`,
+        reservation_id: data.id,
+        reservation_numero: data.numero,
+      })
       return data
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la réservation')
@@ -508,13 +558,21 @@ export const useRooms = (hotelId?: number, options?: {
         .single()
 
       if (error) throw error
-      
+
       // Update local state optimistically
       setRooms(prev => {
         const newRooms = [...prev, data]
         return newRooms.sort((a, b) => a.numero.localeCompare(b.numero))
       })
-      
+
+      logAuditEvent({
+        action: 'create',
+        module: 'chambre',
+        description: `Ajout de la chambre "${data.numero}"`,
+        entity_id: String(data.id),
+        entity_label: data.numero,
+      })
+
       return { data, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la création de la chambre'
@@ -546,10 +604,19 @@ export const useRooms = (hotelId?: number, options?: {
         .single()
 
       if (error) throw error
-      
+
       // Update local state optimistically
       setRooms(prev => prev.map(room => room.id === id ? data : room))
-      
+
+      logAuditEvent({
+        action: 'update',
+        module: 'chambre',
+        description: `Modification de la chambre "${data.numero}"`,
+        details: `Champs modifiés : ${Object.keys(updates).filter(k => k !== 'updated_at').join(', ')}`,
+        entity_id: String(data.id),
+        entity_label: data.numero,
+      })
+
       return { data, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la chambre'
@@ -588,10 +655,17 @@ export const useRooms = (hotelId?: number, options?: {
         .eq('hotel_id', hotelId) // Ensure room belongs to the specified hotel
 
       if (error) throw error
-      
+
       // Update local state optimistically
       setRooms(prev => prev.filter(room => room.id !== id))
-      
+
+      logAuditEvent({
+        action: 'delete',
+        module: 'chambre',
+        description: `Suppression de la chambre #${id}`,
+        entity_id: String(id),
+      })
+
       return { data: true, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la suppression de la chambre'
@@ -627,10 +701,18 @@ export const useRooms = (hotelId?: number, options?: {
         .single()
 
       if (error) throw error
-      
+
       // Update local state optimistically
       setRooms(prev => prev.map(room => room.id === id ? data : room))
-      
+
+      logAuditEvent({
+        action: 'update',
+        module: 'chambre',
+        description: `Changement de statut de la chambre "${data.numero}" → ${status}`,
+        entity_id: String(data.id),
+        entity_label: data.numero,
+      })
+
       return { data, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la mise à jour du statut'
@@ -866,6 +948,13 @@ export const useUsagers = () => {
 
       if (error) throw error
       setUsagers(prev => [...prev, data])
+      logAuditEvent({
+        action: 'create',
+        module: 'usager',
+        description: `Ajout de l'usager "${data.nom} ${data.prenom}"`,
+        entity_id: String(data.id),
+        entity_label: `${data.nom} ${data.prenom}`,
+      })
       return data
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur lors de la création de l\'usager')

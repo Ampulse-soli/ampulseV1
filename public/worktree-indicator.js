@@ -53,7 +53,7 @@
         // Styles inline pour éviter les conflits
         indicator.style.cssText = `
             position: fixed;
-            top: 20px;
+            bottom: 20px;
             right: 20px;
             background: ${COLOR};
             color: white;

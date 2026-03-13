@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Reservation, ProcessusReservation, Hotel, DocumentTemplate, OperateurSocial } from '../../types';
 import { supabase } from '../../lib/supabase';
+import { logAuditEvent } from '../../hooks/useAuditLog';
 
 interface ReservationsPageProps {
   hotels: Hotel[];
@@ -506,9 +507,21 @@ export default function ReservationsPage({
                 onSubmit={async (reservationData) => {
                   // Création de la réservation dans Supabase
                   if (!useFallbackData) {
-                    const { error } = await supabase.from('reservations').insert([reservationData]);
-                    if (!error && typeof handleCreateReservationSuccess === 'function') {
-                      await handleCreateReservationSuccess();
+                    const { data: insertedData, error } = await supabase.from('reservations').insert([reservationData]).select();
+                    if (!error) {
+                      const created = insertedData?.[0];
+                      logAuditEvent({
+                        action: 'create',
+                        module: 'reservation',
+                        description: `Création d'une nouvelle réservation${created?.numero ? ' ' + created.numero : ''}`,
+                        entity_id: created ? String(created.id) : undefined,
+                        entity_label: created?.numero,
+                        reservation_id: created?.id,
+                        reservation_numero: created?.numero,
+                      });
+                      if (typeof handleCreateReservationSuccess === 'function') {
+                        await handleCreateReservationSuccess();
+                      }
                     }
                   }
                 }}
@@ -689,7 +702,16 @@ export default function ReservationsPage({
         console.log('✅ [DEBUG] Database confirmation successful:', data);
         console.log('✅ [DEBUG] Optimistic update is consistent with database, no reload needed');
       }
-      
+
+      logAuditEvent({
+        action: 'update',
+        module: 'reservation',
+        description: `Confirmation de la réservation #${reservation.id}`,
+        details: 'Statut changé → confirmed',
+        entity_id: String(reservation.id),
+        entity_label: `RES-${reservation.id}`,
+        reservation_id: reservation.id,
+      });
       console.log('✅ [DEBUG] Confirmation completed successfully');
     } catch (error) {
       console.error('❌ [DEBUG] Error during confirmation:', error);
@@ -736,6 +758,15 @@ export default function ReservationsPage({
         console.log('⚠️ [DEBUG] Running in fallback mode - optimistic update is final');
       }
 
+      logAuditEvent({
+        action: 'update',
+        module: 'reservation',
+        description: `Annulation de la réservation #${reservation.id}`,
+        details: 'Statut changé → cancelled',
+        entity_id: String(reservation.id),
+        entity_label: `RES-${reservation.id}`,
+        reservation_id: reservation.id,
+      });
       console.log('✅ [DEBUG] Cancellation completed successfully');
     } catch (error) {
       console.error('❌ [DEBUG] Error during cancellation:', error);
@@ -789,15 +820,29 @@ export default function ReservationsPage({
     const processusReservation = processus.find(p => p.reservationId === selectedReservationForDetail.id);
 
     return (
-      <ReservationDetailPage
-        reservation={selectedReservationForDetail}
-        hotel={hotel}
-        operateur={operateur}
-        templates={templates}
-        processus={processusReservation}
-        onUpdateReservation={handleUpdateReservation}
-        onDeleteReservation={(id) => handleDeleteReservation(reservations.find(r => r.id === id)!)}
-      />
+      <>
+        <ReservationDetailPage
+          reservation={selectedReservationForDetail}
+          hotel={hotel}
+          operateur={operateur}
+          templates={templates}
+          processus={processusReservation}
+          onUpdateReservation={handleUpdateReservation}
+          onDeleteReservation={(id) => handleDeleteReservation(reservations.find(r => r.id === id)!)}
+          onConfirmReservation={handleConfirmReservation}
+          onCancelReservation={handleCancelReservation}
+          onChangeRoom={handleChangeRoom}
+        />
+        <ChangeRoomModal
+          isOpen={isChangeRoomModalOpen}
+          onClose={() => {
+            setIsChangeRoomModalOpen(false);
+            setSelectedReservationForRoomChange(null);
+          }}
+          reservation={selectedReservationForRoomChange}
+          onSuccess={handleChangeRoomSuccess}
+        />
+      </>
     );
   }
 

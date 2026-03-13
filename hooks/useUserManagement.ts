@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthContext, UserProfile, UserPermission } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
+import { logAuditEvent } from './useAuditLog';
 
 export interface ManagedUser extends UserProfile {
   permissions: UserPermission[];
@@ -133,6 +134,13 @@ export function useUserManagement() {
       }
 
       await fetchUsers();
+      logAuditEvent({
+        action: 'create',
+        module: 'utilisateur',
+        description: `Création de l'utilisateur "${data.prenom} ${data.nom}" (${data.email})`,
+        entity_id: result.data?.id,
+        entity_label: `${data.prenom} ${data.nom}`,
+      });
       return result.data;
     } catch (err: any) {
       setError(err.message);
@@ -167,6 +175,14 @@ export function useUserManagement() {
       }
 
       await fetchUsers();
+      const changedFields = Object.keys(data).filter(k => k !== 'userId');
+      logAuditEvent({
+        action: 'update',
+        module: 'utilisateur',
+        description: `Modification de l'utilisateur #${data.userId.slice(0, 8)}`,
+        details: `Champs modifiés : ${changedFields.join(', ')}`,
+        entity_id: data.userId,
+      });
       return true;
     } catch (err: any) {
       setError(err.message);
@@ -197,6 +213,14 @@ export function useUserManagement() {
       }
 
       await fetchUsers();
+      const deletedUser = users.find(u => u.id === userId);
+      logAuditEvent({
+        action: 'delete',
+        module: 'utilisateur',
+        description: `Suppression de l'utilisateur "${deletedUser ? deletedUser.prenom + ' ' + deletedUser.nom : userId.slice(0, 8)}"`,
+        entity_id: userId,
+        entity_label: deletedUser ? `${deletedUser.prenom} ${deletedUser.nom}` : undefined,
+      });
       return true;
     } catch (err: any) {
       setError(err.message);

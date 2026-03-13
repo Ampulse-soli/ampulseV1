@@ -130,7 +130,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const { data: { session: currentSession } } = await supabase.auth.getSession();
+        // Add timeout to prevent hanging on invalid/expired sessions
+        const sessionPromise = supabase.auth.getSession();
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Auth session timeout')), 5000)
+        );
+
+        const { data: { session: currentSession } } = await Promise.race([sessionPromise, timeoutPromise]);
 
         if (currentSession?.user) {
           setUser(currentSession.user);
@@ -139,6 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.error('Auth init error:', err);
+        // Clear potentially corrupt session data
+        try { await supabase.auth.signOut(); } catch {}
       } finally {
         setLoading(false);
       }

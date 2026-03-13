@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { 
-  History, 
-  Filter, 
-  Search, 
-  User, 
-  Calendar, 
+import {
+  History,
+  Filter,
+  Search,
+  User,
+  Calendar,
   Building2,
   Edit,
   Plus,
@@ -17,206 +17,128 @@ import {
   Eye,
   RefreshCw
 } from 'lucide-react';
+import { useAuditLogs, type AuditLogEntry } from '@/hooks/useAuditLog';
 
+// Display record mapped from AuditLogEntry
 interface ModificationRecord {
   id: number;
   timestamp: string;
   agent: {
-    id: number;
+    id: string;
     nom: string;
     prenom: string;
-    role: 'receptionniste' | 'manager' | 'admin' | 'superviseur';
+    role: string;
   };
   reservation?: {
     id: number;
     numero: string;
-    usager: string;
-    hotel: string;
   };
-  action: 'create' | 'update' | 'delete' | 'view';
-  module: 'reservation' | 'client' | 'hotel' | 'chambre' | 'system';
+  action: 'create' | 'update' | 'delete';
+  module: string;
   description: string;
   details?: string;
 }
 
-interface ModificationHistoryProps {
-  reservations?: Array<{ id: number; numero: string; usager: string; hotel: string }>;
-  agents?: Array<{ id: number; nom: string; prenom: string; role: string }>;
-}
-
-export default function ModificationHistory({ 
-  reservations = [], 
-  agents = [] 
-}: ModificationHistoryProps) {
-  const [modifications, setModifications] = useState<ModificationRecord[]>([]);
-  const [filteredModifications, setFilteredModifications] = useState<ModificationRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  
+export default function ModificationHistory() {
   // Filtres
   const [selectedReservation, setSelectedReservation] = useState<string>('all');
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [selectedAction, setSelectedAction] = useState<string>('all');
   const [selectedModule, setSelectedModule] = useState<string>('all');
-  const [dateRange, setDateRange] = useState({
-    startDate: '',
-    endDate: ''
-  });
+  const [dateRange, setDateRange] = useState({ startDate: '', endDate: '' });
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Debounced search for server queries
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(timeout);
+  }, [searchTerm]);
+
+  // Fetch audit logs from Supabase with server-side filters
+  const { logs, loading, error, refresh } = useAuditLogs({
+    action: selectedAction,
+    module: selectedModule,
+    user_id: selectedAgent,
+    reservation_id: selectedReservation,
+    search: debouncedSearch || undefined,
+    startDate: dateRange.startDate || undefined,
+    endDate: dateRange.endDate || undefined,
+  });
+
+  // Map AuditLogEntry → ModificationRecord for display
+  const modifications: ModificationRecord[] = useMemo(() => {
+    return logs.map((log: AuditLogEntry) => ({
+      id: log.id,
+      timestamp: log.created_at,
+      agent: {
+        id: log.user_id || 'system',
+        nom: log.user_nom,
+        prenom: log.user_prenom,
+        role: log.user_role,
+      },
+      reservation: log.reservation_id ? {
+        id: log.reservation_id,
+        numero: log.reservation_numero || `RES-${log.reservation_id}`,
+      } : undefined,
+      action: log.action,
+      module: log.module,
+      description: log.description,
+      details: log.details || undefined,
+    }));
+  }, [logs]);
+
+  // Extract unique agents from logs for the filter dropdown
+  const uniqueAgents = useMemo(() => {
+    const map = new Map<string, { id: string; nom: string; prenom: string; role: string }>();
+    logs.forEach(log => {
+      const key = log.user_id || `${log.user_nom}-${log.user_prenom}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: log.user_id || key,
+          nom: log.user_nom,
+          prenom: log.user_prenom,
+          role: log.user_role,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [logs]);
+
+  // Extract unique reservations from logs for the filter dropdown
+  const uniqueReservations = useMemo(() => {
+    const map = new Map<number, { id: number; numero: string }>();
+    logs.forEach(log => {
+      if (log.reservation_id && !map.has(log.reservation_id)) {
+        map.set(log.reservation_id, {
+          id: log.reservation_id,
+          numero: log.reservation_numero || `RES-${log.reservation_id}`,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [logs]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(20);
+  const itemsPerPage = 20;
 
-  // Générer des données de démonstration
+  // Reset page when filters change
   useEffect(() => {
-    const generateDemoData = (): ModificationRecord[] => {
-      const demoAgents = [
-        { id: 1, nom: 'Dupont', prenom: 'Marie', role: 'receptionniste' as const },
-        { id: 2, nom: 'Martin', prenom: 'Pierre', role: 'manager' as const },
-        { id: 3, nom: 'Bernard', prenom: 'Sophie', role: 'admin' as const },
-        { id: 4, nom: 'Leroy', prenom: 'Jean', role: 'superviseur' as const },
-        { id: 5, nom: 'Moreau', prenom: 'Claire', role: 'receptionniste' as const }
-      ];
-
-      const demoReservations = [
-        { id: 1, numero: 'RES-2024-001', usager: 'Usager Test 1', hotel: 'Établissement A' },
-        { id: 2, numero: 'RES-2024-002', usager: 'Usager Test 2', hotel: 'Établissement B' },
-        { id: 3, numero: 'RES-2024-003', usager: 'Usager Test 3', hotel: 'Établissement A' },
-        { id: 4, numero: 'RES-2024-004', usager: 'Usager Test 4', hotel: 'Établissement C' }
-      ];
-
-      const actions = ['create', 'update', 'delete', 'view'] as const;
-      const modules = ['reservation', 'client', 'hotel', 'chambre', 'system'] as const;
-      
-      const actionDescriptions = {
-        create: {
-          reservation: 'Création d\'une nouvelle réservation',
-          client: 'Ajout d\'un nouveau client',
-          hotel: 'Création d\'un nouvel hôtel',
-          chambre: 'Ajout d\'une nouvelle chambre',
-          system: 'Configuration système modifiée'
-        },
-        update: {
-          reservation: 'Modification d\'une réservation',
-          client: 'Mise à jour des informations client',
-          hotel: 'Modification des données hôtel',
-          chambre: 'Mise à jour des caractéristiques de chambre',
-          system: 'Paramètres système mis à jour'
-        },
-        delete: {
-          reservation: 'Suppression d\'une réservation',
-          client: 'Suppression d\'un client',
-          hotel: 'Suppression d\'un hôtel',
-          chambre: 'Suppression d\'une chambre',
-          system: 'Suppression de données système'
-        },
-        view: {
-          reservation: 'Consultation d\'une réservation',
-          client: 'Consultation des données client',
-          hotel: 'Consultation des informations hôtel',
-          chambre: 'Consultation des détails de chambre',
-          system: 'Consultation des paramètres système'
-        }
-      };
-
-      const records: ModificationRecord[] = [];
-      const now = new Date();
-      
-      for (let i = 0; i < 50; i++) {
-        const timestamp = new Date(now.getTime() - Math.random() * 30 * 24 * 60 * 60 * 1000);
-        const agent = demoAgents[Math.floor(Math.random() * demoAgents.length)];
-        const action = actions[Math.floor(Math.random() * actions.length)];
-        const moduleType = modules[Math.floor(Math.random() * modules.length)];
-        const reservation = Math.random() > 0.3 ? demoReservations[Math.floor(Math.random() * demoReservations.length)] : undefined;
-
-        records.push({
-          id: i + 1,
-          timestamp: timestamp.toISOString(),
-          agent,
-          reservation,
-          action,
-          module: moduleType,
-          description: actionDescriptions[action][moduleType],
-          details: `Action effectuée par ${agent.prenom} ${agent.nom} (${agent.role})`
-        });
-      }
-
-      return records.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    };
-
-    setLoading(true);
-    setTimeout(() => {
-      const demoData = generateDemoData();
-      setModifications(demoData);
-      setFilteredModifications(demoData);
-      setLoading(false);
-    }, 1000);
-  }, []);
-
-  // Appliquer les filtres
-  useEffect(() => {
-    let filtered = modifications;
-
-    // Filtre par réservation
-    if (selectedReservation !== 'all') {
-      filtered = filtered.filter(mod => 
-        mod.reservation && mod.reservation.id.toString() === selectedReservation
-      );
-    }
-
-    // Filtre par agent
-    if (selectedAgent !== 'all') {
-      filtered = filtered.filter(mod => 
-        mod.agent.id.toString() === selectedAgent
-      );
-    }
-
-    // Filtre par action
-    if (selectedAction !== 'all') {
-      filtered = filtered.filter(mod => mod.action === selectedAction);
-    }
-
-    // Filtre par module
-    if (selectedModule !== 'all') {
-      filtered = filtered.filter(mod => mod.module === selectedModule);
-    }
-
-    // Filtre par date
-    if (dateRange.startDate && dateRange.endDate) {
-      filtered = filtered.filter(mod => {
-        const modDate = new Date(mod.timestamp);
-        const startDate = new Date(dateRange.startDate);
-        const endDate = new Date(dateRange.endDate);
-        return modDate >= startDate && modDate <= endDate;
-      });
-    }
-
-    // Filtre par recherche
-    if (searchTerm) {
-      filtered = filtered.filter(mod => 
-        mod.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        mod.agent.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        mod.agent.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (mod.reservation && mod.reservation.numero.toLowerCase().includes(searchTerm.toLowerCase()))
-      );
-    }
-
-    setFilteredModifications(filtered);
     setCurrentPage(1);
-  }, [modifications, selectedReservation, selectedAgent, selectedAction, selectedModule, dateRange, searchTerm]);
+  }, [selectedAction, selectedModule, selectedAgent, selectedReservation, debouncedSearch, dateRange]);
 
-  // Pagination
-  const totalPages = Math.ceil(filteredModifications.length / itemsPerPage);
+  const totalPages = Math.ceil(modifications.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
-  const currentModifications = filteredModifications.slice(startIndex, endIndex);
+  const currentModifications = modifications.slice(startIndex, endIndex);
 
   const getActionIcon = (action: string) => {
     switch (action) {
       case 'create': return <Plus className="h-4 w-4 text-green-600" />;
       case 'update': return <Edit className="h-4 w-4 text-blue-600" />;
       case 'delete': return <Trash2 className="h-4 w-4 text-red-600" />;
-      case 'view': return <Eye className="h-4 w-4 text-gray-600" />;
       default: return <Eye className="h-4 w-4 text-gray-600" />;
     }
   };
@@ -226,8 +148,16 @@ export default function ModificationHistory({
       case 'create': return 'bg-green-100 text-green-800';
       case 'update': return 'bg-blue-100 text-blue-800';
       case 'delete': return 'bg-red-100 text-red-800';
-      case 'view': return 'bg-gray-100 text-gray-800';
       default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  const getActionLabel = (action: string) => {
+    switch (action) {
+      case 'create': return 'CREATION';
+      case 'update': return 'MODIFICATION';
+      case 'delete': return 'SUPPRESSION';
+      default: return action.toUpperCase();
     }
   };
 
@@ -241,6 +171,24 @@ export default function ModificationHistory({
     }
   };
 
+  const getModuleLabel = (module: string) => {
+    const labels: Record<string, string> = {
+      reservation: 'Réservation',
+      client: 'Client',
+      hotel: 'Établissement',
+      chambre: 'Chambre',
+      usager: 'Usager',
+      prescripteur: 'Prescripteur',
+      convention_prix: 'Convention de prix',
+      maintenance: 'Maintenance',
+      comptabilite: 'Comptabilité',
+      document: 'Document',
+      utilisateur: 'Utilisateur',
+      system: 'Système',
+    };
+    return labels[module] || module;
+  };
+
   const resetFilters = () => {
     setSelectedReservation('all');
     setSelectedAgent('all');
@@ -248,13 +196,6 @@ export default function ModificationHistory({
     setSelectedModule('all');
     setDateRange({ startDate: '', endDate: '' });
     setSearchTerm('');
-  };
-
-  const refreshData = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-    }, 500);
   };
 
   if (loading) {
@@ -269,7 +210,7 @@ export default function ModificationHistory({
         <CardContent>
           <div className="flex items-center justify-center py-8">
             <RefreshCw className="h-6 w-6 animate-spin text-gray-400" />
-            <span className="ml-2 text-gray-600">Chargement de l'historique...</span>
+            <span className="ml-2 text-gray-600">Chargement de l&apos;historique...</span>
           </div>
         </CardContent>
       </Card>
@@ -285,17 +226,24 @@ export default function ModificationHistory({
             Historique de modifications
           </div>
           <div className="flex items-center space-x-2">
-            <Button variant="outline" size="sm" onClick={refreshData}>
+            <Button variant="outline" size="sm" onClick={refresh}>
               <RefreshCw className="h-4 w-4 mr-1" />
               Actualiser
             </Button>
             <Badge variant="secondary">
-              {filteredModifications.length} modification{filteredModifications.length !== 1 ? 's' : ''}
+              {modifications.length} modification{modifications.length !== 1 ? 's' : ''}
             </Badge>
           </div>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        {/* Error display */}
+        {error && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+            {error}
+          </div>
+        )}
+
         {/* Filtres */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -305,7 +253,7 @@ export default function ModificationHistory({
               Réinitialiser
             </Button>
           </div>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {/* Recherche */}
             <div>
@@ -335,9 +283,9 @@ export default function ModificationHistory({
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="all">Toutes les réservations</option>
-                {reservations.map(reservation => (
-                  <option key={reservation.id} value={reservation.id}>
-                    {reservation.numero} - {reservation.usager}
+                {uniqueReservations.map(res => (
+                  <option key={res.id} value={res.id}>
+                    {res.numero}
                   </option>
                 ))}
               </select>
@@ -354,7 +302,7 @@ export default function ModificationHistory({
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="all">Tous les agents</option>
-                {agents.map(agent => (
+                {uniqueAgents.map(agent => (
                   <option key={agent.id} value={agent.id}>
                     {agent.prenom} {agent.nom} ({agent.role})
                   </option>
@@ -376,7 +324,6 @@ export default function ModificationHistory({
                 <option value="create">Création</option>
                 <option value="update">Modification</option>
                 <option value="delete">Suppression</option>
-                <option value="view">Consultation</option>
               </select>
             </div>
 
@@ -393,8 +340,13 @@ export default function ModificationHistory({
                 <option value="all">Tous les modules</option>
                 <option value="reservation">Réservations</option>
                 <option value="client">Clients</option>
-                <option value="hotel">Hôtels</option>
+                <option value="hotel">Établissements</option>
                 <option value="chambre">Chambres</option>
+                <option value="usager">Usagers</option>
+                <option value="prescripteur">Prescripteurs</option>
+                <option value="convention_prix">Conventions de prix</option>
+                <option value="maintenance">Maintenance</option>
+                <option value="utilisateur">Utilisateurs</option>
                 <option value="system">Système</option>
               </select>
             </div>
@@ -433,18 +385,23 @@ export default function ModificationHistory({
                       {getActionIcon(modification.action)}
                     </div>
                     <div className="flex-1">
-                      <div className="flex items-center space-x-2 mb-1">
+                      <div className="flex items-center space-x-2 mb-1 flex-wrap gap-y-1">
                         <h4 className="font-medium text-gray-900">{modification.description}</h4>
                         <Badge className={getActionColor(modification.action)}>
-                          {modification.action.toUpperCase()}
+                          {getActionLabel(modification.action)}
                         </Badge>
+                        {modification.module && (
+                          <Badge variant="outline" className="bg-gray-50">
+                            {getModuleLabel(modification.module)}
+                          </Badge>
+                        )}
                         <Badge variant="outline" className={getRoleColor(modification.agent.role)}>
                           {modification.agent.role}
                         </Badge>
                       </div>
-                      
+
                       <div className="text-sm text-gray-600 space-y-1">
-                        <div className="flex items-center space-x-4">
+                        <div className="flex items-center space-x-4 flex-wrap gap-y-1">
                           <span className="flex items-center">
                             <User className="h-3 w-3 mr-1" />
                             {modification.agent.prenom} {modification.agent.nom}
@@ -460,7 +417,7 @@ export default function ModificationHistory({
                             </span>
                           )}
                         </div>
-                        
+
                         {modification.details && (
                           <p className="text-gray-500">{modification.details}</p>
                         )}
@@ -475,7 +432,10 @@ export default function ModificationHistory({
               <History className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-2">Aucune modification trouvée</h3>
               <p className="text-gray-500">
-                Aucune modification ne correspond aux critères de recherche sélectionnés.
+                {modifications.length === 0 && !selectedAction && !selectedModule && !searchTerm
+                  ? "Aucune action n'a encore été enregistrée. Les modifications effectuées dans la plateforme apparaîtront ici."
+                  : "Aucune modification ne correspond aux critères de recherche sélectionnés."
+                }
               </p>
             </div>
           )}
@@ -485,7 +445,7 @@ export default function ModificationHistory({
         {totalPages > 1 && (
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-600">
-              Affichage de {startIndex + 1} à {Math.min(endIndex, filteredModifications.length)} sur {filteredModifications.length} modifications
+              Affichage de {startIndex + 1} à {Math.min(endIndex, modifications.length)} sur {modifications.length} modifications
             </div>
             <div className="flex items-center space-x-2">
               <Button
