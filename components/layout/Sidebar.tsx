@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useEstablishment } from '../../contexts/EstablishmentContext';
+import { useAuthContext } from '../../contexts/AuthContext';
 import { establishmentsApi } from '../../lib/api/establishments';
 import type { Establishment } from '../../lib/api/establishments';
 
@@ -42,10 +43,24 @@ interface SidebarProps {
   };
 }
 
+// Map sidebar tab IDs to permission module IDs
+const TAB_MODULE_MAP: Record<string, string> = {
+  'reservations-disponibilite': 'tableau_de_bord',
+  'reservations-calendrier': 'reservations',
+  'reservations-liste': 'reservations',
+  'maintenance': 'maintenance',
+  'analyses-donnees': 'tableau_de_bord',
+  'comptabilite': 'comptabilite',
+  'clients': 'clients',
+  'gestion-etablissement': 'etablissements',
+  'parametres': 'parametres',
+};
+
 export default function Sidebar({ activeTab, onTabChange, features }: SidebarProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showEstablishmentSelector, setShowEstablishmentSelector] = useState(false);
   const [availableEstablishments, setAvailableEstablishments] = useState<Establishment[]>([]);
+  const { hasPermission } = useAuthContext();
   
   // Use the establishment context
   const { selectedHotel, selectedHotelId, setSelectedHotelId, setAvailableHotels } = useEstablishment();
@@ -158,7 +173,13 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
 
   const currentFeatures = features || defaultFeatures;
 
-  const visibleTabs = tabs.filter(tab => tab.alwaysVisible);
+  const visibleTabs = tabs.filter(tab => {
+    if (!tab.alwaysVisible) return false;
+    // Check permission for this tab's module
+    const moduleId = TAB_MODULE_MAP[tab.id];
+    if (!moduleId) return true; // No module mapping = always visible
+    return hasPermission(moduleId, 'view');
+  });
 
   const handleTabClick = (tabId: string) => {
     onTabChange(tabId);

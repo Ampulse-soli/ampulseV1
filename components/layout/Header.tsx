@@ -1,10 +1,12 @@
 "use client";
 
-import { Bell, Search, Settings, User } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Bell, Search, Settings, User, LogOut, ChevronDown, Shield } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Notification } from '@/lib/supabase';
+import { useAuthContext } from '../../contexts/AuthContext';
 
 interface HeaderProps {
   notifications: Notification[];
@@ -12,6 +14,28 @@ interface HeaderProps {
 }
 
 export default function Header({ notifications, onNotificationClick }: HeaderProps) {
+  const { profile, signOut } = useAuthContext();
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch (err) {
+      console.error('Erreur déconnexion:', err);
+    }
+  };
+
   return (
     <header className="bg-white border-b border-gray-200 px-6 py-4">
       <div className="flex items-center justify-between">
@@ -44,15 +68,53 @@ export default function Header({ notifications, onNotificationClick }: HeaderPro
             </Button>
           </div>
 
-          <Button variant="ghost" size="sm">
-            <Settings className="h-5 w-5" />
-          </Button>
+          {/* User menu */}
+          <div className="relative" ref={menuRef}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex items-center gap-2"
+              onClick={() => setShowUserMenu(!showUserMenu)}
+            >
+              <div className="w-7 h-7 bg-blue-100 rounded-full flex items-center justify-center">
+                <User className="h-4 w-4 text-blue-600" />
+              </div>
+              {profile && (
+                <span className="text-sm font-medium text-gray-700 hidden md:inline">
+                  {profile.prenom} {profile.nom}
+                </span>
+              )}
+              <ChevronDown className="h-3 w-3 text-gray-400" />
+            </Button>
 
-          <Button variant="ghost" size="sm">
-            <User className="h-5 w-5" />
-          </Button>
+            {showUserMenu && (
+              <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                {profile && (
+                  <div className="px-4 py-3 border-b border-gray-100">
+                    <p className="font-medium text-sm">{profile.prenom} {profile.nom}</p>
+                    <p className="text-xs text-gray-500">{profile.email}</p>
+                    {profile.is_owner && (
+                      <div className="flex items-center gap-1 mt-1">
+                        <Shield className="h-3 w-3 text-blue-600" />
+                        <span className="text-xs text-blue-600 font-medium">Propriétaire du compte</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="py-1">
+                  <button
+                    onClick={handleSignOut}
+                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Se déconnecter
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
   );
-} 
+}

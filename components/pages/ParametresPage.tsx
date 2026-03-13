@@ -1,31 +1,24 @@
-import { useState, useEffect } from 'react';
-import TopBar from '../layout/TopBar';
-import { 
-  Settings, 
-  Plus,
-  X,
+import { useState } from 'react';
+import {
+  Settings,
   Users,
   FileText,
-  UserCheck,
   History
 } from 'lucide-react';
-import { User, Hotel, DocumentTemplate } from '../../types';
+import { Hotel, DocumentTemplate } from '../../types';
+import { useAuthContext } from '../../contexts/AuthContext';
 import UsersManagement from '../features/UsersManagement';
 import DocumentsManagement from '../features/DocumentsManagement';
-import ChambresPage from '../pages/ChambresPage';
-import OperateursTable from '../features/OperateursTable';
 import ModificationHistory from '../features/ModificationHistory';
 
 interface ParametresPageProps {
   features: {
     operateursSociaux: boolean;
-  
     statistiques: boolean;
     notifications: boolean;
   };
   selectedHotel?: number | null;
   hotels?: Array<{ id: number; nom: string }>;
-  users?: User[];
   templates?: DocumentTemplate[];
   operateurs?: any[];
   reservations?: Array<{ id: number; numero: string; usager: string; hotel: string }>;
@@ -35,10 +28,6 @@ interface ParametresPageProps {
   onHotelCreate?: (hotel: Omit<Hotel, 'id'>) => void;
   onSaveSettings: () => void;
   onResetSettings: () => void;
-  onUserCreate?: (user: Omit<User, 'id'>) => void;
-  onUserUpdate?: (id: number, updates: Partial<User>) => void;
-  onUserDelete?: (id: number) => void;
-  onUserToggleStatus?: (id: number) => void;
   onTemplateCreate?: (template: Omit<DocumentTemplate, 'id'>) => void;
   onTemplateUpdate?: (id: number, updates: Partial<DocumentTemplate>) => void;
   onTemplateDelete?: (id: number) => void;
@@ -48,95 +37,27 @@ interface ParametresPageProps {
 
 export default function ParametresPage({
   features,
-  selectedHotel,
-  hotels,
-  users,
   templates,
-  operateurs,
   reservations = [],
   agents = [],
   onFeatureToggle,
-  onHotelSelect,
-  onHotelCreate,
-  onSaveSettings,
-  onResetSettings,
-  onUserCreate,
-  onUserUpdate,
-  onUserDelete,
-  onUserToggleStatus,
   onTemplateCreate,
   onTemplateUpdate,
   onTemplateDelete,
   onTemplateDuplicate,
-  onOperateurSelect
 }: ParametresPageProps) {
   const [activeTab, setActiveTab] = useState('general');
-  const [showAddHotelForm, setShowAddHotelForm] = useState(false);
-  const [newHotel, setNewHotel] = useState({
-    nom: '',
-    adresse: '',
-    telephone: '',
-    email: '',
-    ville: '',
-    codePostal: ''
-  });
+  const { hasPermission } = useAuthContext();
 
-  const topBarItems = [
-    {
-      id: 'general',
-      label: 'Général',
-      icon: <Settings className="h-4 w-4" />
-    },
-    {
-      id: 'utilisateurs',
-      label: 'Utilisateurs',
-      icon: <Users className="h-4 w-4" />
-    },
-    {
-      id: 'documents',
-      label: 'Documents',
-      icon: <FileText className="h-4 w-4" />
-    },
-    {
-      id: 'historique',
-      label: 'Historique',
-      icon: <History className="h-4 w-4" />
-    }
+  // Filter tabs based on permissions
+  const allTabs = [
+    { id: 'general', label: 'Général', icon: <Settings className="h-4 w-4" />, module: 'parametres' },
+    { id: 'utilisateurs', label: 'Utilisateurs', icon: <Users className="h-4 w-4" />, module: 'utilisateurs' },
+    { id: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" />, module: 'documents' },
+    { id: 'historique', label: 'Historique', icon: <History className="h-4 w-4" />, module: 'parametres' },
   ];
 
-  const handleAddHotel = () => {
-    if (newHotel.nom.trim() && onHotelCreate) {
-      onHotelCreate({
-        ...newHotel,
-        gestionnaire: '',
-        statut: 'actif',
-        chambresTotal: 0,
-        chambresOccupees: 0,
-        tauxOccupation: 0
-      });
-      setNewHotel({
-        nom: '',
-        adresse: '',
-        telephone: '',
-        email: '',
-        ville: '',
-        codePostal: ''
-      });
-      setShowAddHotelForm(false);
-    }
-  };
-
-  const handleCancelAddHotel = () => {
-    setNewHotel({
-      nom: '',
-      adresse: '',
-      telephone: '',
-      email: '',
-      ville: '',
-      codePostal: ''
-    });
-    setShowAddHotelForm(false);
-  };
+  const visibleTabs = allTabs.filter(tab => hasPermission(tab.module, 'view'));
 
   const renderContent = () => {
     switch (activeTab) {
@@ -147,7 +68,7 @@ export default function ParametresPage({
               <h2 className="text-xl font-bold text-gray-900 mb-4">Paramètres généraux</h2>
               <p className="text-gray-600 mb-6">Configurez les fonctionnalités principales de votre application</p>
             </div>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-4">
                 <h3 className="font-semibold text-gray-800">Fonctionnalités principales</h3>
@@ -171,11 +92,9 @@ export default function ParametresPage({
                       </button>
                     </div>
                   </div>
-                  
-
                 </div>
               </div>
-              
+
               <div className="space-y-4">
                 <h3 className="font-semibold text-gray-800">Fonctionnalités avancées</h3>
                 <div className="space-y-3">
@@ -198,7 +117,7 @@ export default function ParametresPage({
                       </button>
                     </div>
                   </div>
-                  
+
                   <div className="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
                     <div>
                       <div className="font-medium">Notifications</div>
@@ -223,20 +142,11 @@ export default function ParametresPage({
             </div>
           </div>
         );
-        
+
       case 'utilisateurs':
-          return (
-            <UsersManagement
-              users={users || []}
-              hotels={hotels || []}
-              onUserCreate={onUserCreate || (() => {})}
-              onUserUpdate={onUserUpdate || (() => {})}
-              onUserDelete={onUserDelete || (() => {})}
-              onUserToggleStatus={onUserToggleStatus || (() => {})}
-            />
-          );
-         
-                     case 'documents':
+        return <UsersManagement />;
+
+      case 'documents':
         return (
           <DocumentsManagement
             templates={templates || []}
@@ -246,17 +156,17 @@ export default function ParametresPage({
             onTemplateDuplicate={onTemplateDuplicate || (() => {})}
           />
         );
-      
+
       case 'historique':
         return (
           <div className="space-y-6">
-            <ModificationHistory 
+            <ModificationHistory
               reservations={reservations}
               agents={agents}
             />
           </div>
         );
-      
+
       default:
         return <div>Page non trouvée</div>;
     }
@@ -268,14 +178,14 @@ export default function ParametresPage({
         <div className="px-6 py-4">
           <div className="flex justify-between items-center mb-4">
             <div className="flex space-x-1">
-              {topBarItems.map((item) => {
+              {visibleTabs.map((item) => {
                 const isActive = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
                     className={`flex items-center space-x-2 px-4 py-2 rounded-md text-sm font-medium ${
-                      isActive 
-                        ? 'bg-blue-600 text-white' 
+                      isActive
+                        ? 'bg-blue-600 text-white'
                         : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
                     }`}
                     onClick={() => setActiveTab(item.id)}
@@ -294,4 +204,4 @@ export default function ParametresPage({
       </div>
     </div>
   );
-} 
+}

@@ -5,6 +5,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import NotificationSystem from '../components/layout/NotificationSystem';
+import AuthGuard from '../components/layout/AuthGuard';
+import { useAuthContext } from '../contexts/AuthContext';
 import { EstablishmentProvider, useEstablishment } from '../contexts/EstablishmentContext';
 
 import ReservationsPage from '../components/pages/ReservationsPage';
@@ -339,6 +341,29 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
     operateursActifs: filteredOperateurs.filter(o => o.statut === 'actif').length,
   };
 
+  const { hasPermission } = useAuthContext();
+
+  // Map activeTab to permission module for route protection
+  const getTabModule = (tab: string): string | null => {
+    const map: Record<string, string> = {
+      'reservations-disponibilite': 'tableau_de_bord',
+      'reservations-calendrier': 'reservations',
+      'reservations-liste': 'reservations',
+      'reservations': 'reservations',
+      'availability-search': 'reservations',
+      'maintenance': 'maintenance',
+      'analyses-donnees': 'tableau_de_bord',
+      'analyses-donnees-config': 'tableau_de_bord',
+      'comptabilite': 'comptabilite',
+      'clients': 'clients',
+      'gestion-etablissement': 'etablissements',
+      'parametres': 'parametres',
+      'chambres': 'chambres',
+      'operateurs': 'prescripteurs',
+    };
+    return map[tab] || null;
+  };
+
   // Rendu du contenu principal
   const renderMainContent = () => {
     if (isLoading) {
@@ -364,6 +389,24 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
             >
               Recharger la page
             </button>
+          </div>
+        </div>
+      );
+    }
+
+    // Check permission for current tab
+    const requiredModule = getTabModule(activeTab);
+    if (requiredModule && !hasPermission(requiredModule, 'view')) {
+      return (
+        <div className="flex items-center justify-center py-20">
+          <div className="text-center max-w-md">
+            <div className="w-16 h-16 mx-auto bg-red-100 rounded-full flex items-center justify-center mb-4">
+              <svg className="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+              </svg>
+            </div>
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Accès non autorisé</h2>
+            <p className="text-gray-600">Vous n'avez pas les permissions nécessaires pour accéder à cette section.</p>
           </div>
         </div>
       );
@@ -461,7 +504,6 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
               features={features}
               selectedHotel={selectedHotel}
               hotels={hotels}
-              users={users}
               templates={templates}
               operateurs={filteredOperateurs}
               reservations={reservations.map(reservation => ({
@@ -485,10 +527,6 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
               }}
               onSaveSettings={handleSaveSettings}
               onResetSettings={handleResetSettings}
-              onUserCreate={handleUserCreate}
-              onUserUpdate={handleUserUpdate}
-              onUserDelete={handleUserDelete}
-              onUserToggleStatus={handleUserToggleStatus}
               onTemplateCreate={handleTemplateCreate}
               onTemplateUpdate={handleTemplateUpdate}
               onTemplateDelete={handleTemplateDelete}
@@ -563,8 +601,10 @@ function HomePageWithContext() {
 
 export default function Home() {
   return (
-    <EstablishmentProvider>
-      <HomePageWithContext />
-    </EstablishmentProvider>
+    <AuthGuard>
+      <EstablishmentProvider>
+        <HomePageWithContext />
+      </EstablishmentProvider>
+    </AuthGuard>
   );
 } 
