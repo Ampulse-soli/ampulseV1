@@ -1,7 +1,102 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import { DocumentTemplate, DocumentVariable } from '../types/index';
-import { getModernTemplate } from './modernTemplates';
+import { DocumentTemplate, DocumentVariable, CompanyConfig } from '../types/index';
+import { getModernTemplate, getSectionHidingScript, applyTemplateCustomizations } from './modernTemplates';
+
+export const COMPANY_CONFIG_STORAGE_KEY = 'solireserve_company_config';
+
+export function loadCompanyConfig(): CompanyConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = localStorage.getItem(COMPANY_CONFIG_STORAGE_KEY);
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function companyConfigToVariables(config: CompanyConfig): Record<string, string> {
+  const adresseComplete = [config.adresse, config.codePostal && config.ville ? `${config.codePostal} ${config.ville}` : (config.codePostal || config.ville || '')].filter(Boolean).join(', ');
+
+  return {
+    // Variables nommées entreprise
+    nom_entreprise: config.nom || '',
+    raison_sociale: config.raisonSociale || config.nom || '',
+    adresse_entreprise: config.adresse || '',
+    adresse_complete_entreprise: adresseComplete,
+    code_postal_entreprise: config.codePostal || '',
+    ville_entreprise: config.ville || '',
+    telephone_entreprise: config.telephone || '',
+    email_entreprise: config.email || '',
+    site_web: config.siteWeb || '',
+    siret_entreprise: config.siret || '',
+    siren_entreprise: config.siren || '',
+    tva_entreprise: config.tvaIntracommunautaire || '',
+    iban_entreprise: config.iban || '',
+    bic_entreprise: config.bic || '',
+    logo_entreprise: config.logo || '',
+    mentions_legales: config.mentionsLegales || '',
+    conditions_paiement: config.conditionsPaiement || '',
+    delai_paiement: config.delaiPaiement || '',
+    pied_de_page_entreprise: config.piedDePage || '',
+    texte_libre: config.texteLibre || '',
+    couleur_principale: config.couleurPrincipale || '#f97316',
+    // Aliases pour les templates existants (nommés "etablissement" ou "hotel")
+    nom_etablissement: config.nom || '',
+    adresse_etablissement: adresseComplete,
+    telephone_etablissement: config.telephone || '',
+    email_etablissement: config.email || '',
+    nom_hotel: config.nom || '',
+    adresse_hotel: adresseComplete,
+    siret: config.siret || '',
+    siren: config.siren || '',
+    tva_intracommunautaire: config.tvaIntracommunautaire || '',
+    iban: config.iban || '',
+    bic: config.bic || '',
+    pied_de_page: config.piedDePage || '',
+  };
+}
+
+// Variables injectées automatiquement par la plateforme (données métier)
+export const PLATFORM_BUSINESS_VAR_NAMES = new Set([
+  // Identification documents
+  'numero_facture', 'numero_bon', 'numero_reservation', 'numero_prolongation', 'numero_fin_charge', 'numero_marche',
+  // Dates
+  'date_generation', 'DATE_ACTUELLE', 'date_echeance', 'date_arrivee', 'date_depart',
+  'date_debut', 'date_fin', 'date_signature', 'date_naissance',
+  // Client / Bénéficiaire
+  'nom_client', 'prenom_client', 'adresse_client', 'telephone_client', 'email_client',
+  'nom_beneficiaire', 'prenom_beneficiaire', 'adresse_beneficiaire', 'telephone_beneficiaire',
+  'usager',
+  // Prescripteur / Opérateur / Destinataire
+  'nom_prescripteur', 'organisme_prescripteur', 'telephone_prescripteur', 'email_prescripteur',
+  'nom_destinataire', 'service_destinataire', 'adresse_destinataire', 'email_destinataire',
+  // Chambre / Réservation
+  'numero_chambre', 'type_chambre', 'nombre_nuits', 'nombre_personnes',
+  'prescripteur',
+  // Tarifs / Montants
+  'prix_nuit', 'total_ht', 'tva', 'total_ttc', 'total', 'cout_prestation',
+  'prise_charge', 'reste_charge', 'montant_supplementaire',
+  // Occupants
+  'occupant_principal', 'chef_famille', 'occupant_1', 'occupant_2', 'occupant_3',
+  // Compléments
+  'conditions_particulieres', 'informations_complementaires',
+  // Variables héritées hotel (surchargées par données réservation)
+  'siret_etablissement', 'tva_etablissement', 'directeur_etablissement',
+  'telephone_directeur', 'email_directeur', 'capacite_etablissement',
+]);
+
+// Liste des noms de variables auto-remplies depuis la config entreprise
+export const COMPANY_AUTO_VAR_NAMES = new Set([
+  'nom_entreprise', 'raison_sociale', 'adresse_entreprise', 'adresse_complete_entreprise',
+  'code_postal_entreprise', 'ville_entreprise', 'telephone_entreprise', 'email_entreprise',
+  'site_web', 'siret_entreprise', 'siren_entreprise', 'tva_entreprise', 'iban_entreprise',
+  'bic_entreprise', 'logo_entreprise', 'mentions_legales', 'conditions_paiement',
+  'delai_paiement', 'pied_de_page_entreprise', 'texte_libre', 'couleur_principale',
+  'nom_etablissement', 'adresse_etablissement', 'telephone_etablissement', 'email_etablissement',
+  'nom_hotel', 'adresse_hotel', 'siret', 'siren', 'tva_intracommunautaire', 'iban', 'bic',
+  'pied_de_page',
+]);
 
 export interface PDFGenerationOptions {
   template: DocumentTemplate;
@@ -29,7 +124,11 @@ export class PDFGenerator {
     // Remplacer toutes les variables {{variable}} par leurs valeurs
     Object.entries(variables).forEach(([key, value]) => {
       const regex = new RegExp(`{{${key}}}`, 'g');
-      processedContent = processedContent.replace(regex, value || '');
+      let displayValue = value || '';
+      // Convertir YYYY-MM-DD → DD/MM/YYYY pour l'affichage dans le document
+      const isoDate = displayValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (isoDate) displayValue = `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}`;
+      processedContent = processedContent.replace(regex, displayValue);
     });
 
     // Remplacer la date actuelle si présente
@@ -81,7 +180,12 @@ export class PDFGenerator {
 
   static async generatePDF(options: PDFGenerationOptions): Promise<Blob> {
     const { template, variables, filename = 'document.pdf', format = 'A4', orientation = 'portrait' } = options;
-    
+
+    // Injecter les variables entreprise (priorité basse — écrasées par les variables explicites)
+    const companyConfig = loadCompanyConfig();
+    const companyVars = companyConfig ? companyConfigToVariables(companyConfig) : {};
+    const mergedVariables = { ...companyVars, ...variables };
+
     // Vérifier s'il existe un template moderne pour ce type
     const modernTemplate = getModernTemplate(template.type);
     
@@ -89,10 +193,21 @@ export class PDFGenerator {
     
     if (modernTemplate) {
       // Utiliser le template moderne
-      htmlContent = this.replaceVariables(modernTemplate, variables);
+      htmlContent = this.replaceVariables(modernTemplate, mergedVariables);
+      // Appliquer couleur et logo personnalisés
+      htmlContent = applyTemplateCustomizations(htmlContent, template.type, {
+        couleur: template.couleurPrincipale,
+        logo: mergedVariables.logo_entreprise,
+        afficherLogo: template.afficherLogo,
+      });
+      // Appliquer les sections masquées si définies
+      if (template.hiddenSections && template.hiddenSections.length > 0) {
+        const script = getSectionHidingScript(template.hiddenSections);
+        if (script) htmlContent = htmlContent.replace('</body>', `${script}\n</body>`);
+      }
     } else {
       // Utiliser l'ancien format
-      const processedContent = this.replaceVariables(template.contenu, variables);
+      const processedContent = this.replaceVariables(template.contenu, mergedVariables);
       htmlContent = this.formatContentForPDF(processedContent);
     }
     
@@ -125,7 +240,7 @@ export class PDFGenerator {
 
       // Ajouter l'en-tête si défini
       if (template.enTete) {
-        const enTete = this.replaceVariables(template.enTete, variables);
+        const enTete = this.replaceVariables(template.enTete, mergedVariables);
         pdf.setFontSize(14);
         pdf.setTextColor(249, 115, 22); // Orange
         pdf.text(enTete, 20, 20);
@@ -142,7 +257,7 @@ export class PDFGenerator {
 
       // Ajouter le pied de page si défini
       if (template.piedDePage) {
-        const piedDePage = this.replaceVariables(template.piedDePage, variables);
+        const piedDePage = this.replaceVariables(template.piedDePage, mergedVariables);
         pdf.setFontSize(10);
         pdf.setTextColor(100, 100, 100);
         pdf.text(piedDePage, 20, height - 10);

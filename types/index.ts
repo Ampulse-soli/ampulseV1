@@ -429,9 +429,35 @@ export interface DocumentTemplate {
   format: 'pdf' | 'docx' | 'html';
   enTete?: string;
   piedDePage?: string;
+  hiddenSections?: string[];
+  couleurPrincipale?: string;
+  afficherLogo?: boolean;
 }
 
 export type DocumentType = 'facture' | 'bon_reservation' | 'prolongation_reservation' | 'fin_prise_charge';
+
+export interface CompanyConfig {
+  nom: string;
+  raisonSociale?: string;
+  adresse: string;
+  codePostal: string;
+  ville: string;
+  telephone: string;
+  email: string;
+  siteWeb?: string;
+  siret?: string;
+  siren?: string;
+  tvaIntracommunautaire?: string;
+  iban?: string;
+  bic?: string;
+  logo?: string;
+  mentionsLegales?: string;
+  conditionsPaiement?: string;
+  delaiPaiement?: string;
+  piedDePage?: string;
+  texteLibre?: string;
+  couleurPrincipale?: string;
+}
 
 export interface DocumentVariable {
   nom: string;

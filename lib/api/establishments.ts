@@ -189,21 +189,42 @@ export const establishmentsApi = {
         // Ignorer les erreurs d'authentification et utiliser l'UUID par défaut
       }
       
+      // Helper: convert empty/blank strings to null for nullable fields
+      const nullIfEmpty = (v: any) => (typeof v === 'string' && v.trim() === '') ? null : v;
+
+      // Validate siret: must be exactly 14 digits or null
+      const cleanSiret = nullIfEmpty(data.siret);
+      const siretValue = (cleanSiret && /^\d{14}$/.test(cleanSiret)) ? cleanSiret : null;
+
+      // Validate email: must be valid format or null
+      const emailValue = (data.email && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(data.email)) ? data.email : null;
+
+      // code_postal: NOT NULL + must match ^\d{5}$ — default to '00000' if empty
+      const rawCp = (data.code_postal ?? '').toString().trim();
+      const codePostalValue = /^\d{5}$/.test(rawCp) ? rawCp : '00000';
+
       // Set default values
       const establishmentData: EstablishmentInsert = {
         ...data,
-        user_owner_id: userId, // Use authenticated user or default UUID
+        user_owner_id: userId,
         statut: data.statut || 'ACTIF',
         chambres_total: data.chambres_total || 0,
         chambres_occupees: data.chambres_occupees || 0,
         taux_occupation: data.taux_occupation || 0,
         type_etablissement: data.type_etablissement || 'hotel',
+        adresse: (data.adresse ?? '').toString(),
+        ville: (data.ville ?? '').toString(),
+        code_postal: codePostalValue,
+        telephone: nullIfEmpty(data.telephone),
+        email: emailValue,
+        siret: siretValue,
+        gestionnaire: nullIfEmpty(data.gestionnaire),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       }
-      
+
       // Remove fields that don't exist in the table
-      delete (establishmentData as any).is_active; // is_active doesn't exist, we use statut instead
+      delete (establishmentData as any).is_active;
 
       const { data: establishment, error } = await supabaseAdmin
         .from('hotels')

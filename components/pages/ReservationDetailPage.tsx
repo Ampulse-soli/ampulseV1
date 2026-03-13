@@ -2,12 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  ArrowLeft, 
-  Calendar, 
-  User, 
-  Building2, 
-  Euro, 
+import {
+  ArrowLeft,
+  Calendar,
+  User,
+  Building2,
+  Euro,
   Clock,
   CheckCircle,
   XCircle,
@@ -26,13 +26,16 @@ import {
   FileCheck,
   CalendarCheck,
   CalendarX,
-  Receipt
+  Receipt,
+  FileDown,
+  ArrowLeftRight
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Reservation, Hotel, OperateurSocial, DocumentTemplate, ProcessusReservation } from '../../types';
 import { ProlongationModal, EndCareModal } from '../modals/Modals';
+import ReservationPDFModal from '../modals/ReservationPDFModal';
 import { PDFGenerator } from '../../utils/pdfGenerator';
 
 interface ReservationDetailPageProps {
@@ -43,6 +46,9 @@ interface ReservationDetailPageProps {
   processus?: ProcessusReservation;
   onUpdateReservation?: (reservation: Reservation) => void;
   onDeleteReservation?: (id: number) => void;
+  onConfirmReservation?: (reservation: Reservation) => void;
+  onCancelReservation?: (reservation: Reservation) => void;
+  onChangeRoom?: (reservation: Reservation) => void;
 }
 
 export default function ReservationDetailPage({
@@ -52,12 +58,16 @@ export default function ReservationDetailPage({
   templates,
   processus,
   onUpdateReservation,
-  onDeleteReservation
+  onDeleteReservation,
+  onConfirmReservation,
+  onCancelReservation,
+  onChangeRoom
 }: ReservationDetailPageProps) {
   const router = useRouter();
   const [isProlongationModalOpen, setIsProlongationModalOpen] = useState(false);
   const [isEndCareModalOpen, setIsEndCareModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isPDFModalOpen, setIsPDFModalOpen] = useState(false);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -403,13 +413,34 @@ export default function ReservationDetailPage({
               </div>
             </div>
             
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-3 flex-wrap gap-y-2">
               <Badge className={`flex items-center space-x-1 ${getStatusColor(reservation.statut)}`}>
                 {getStatusIcon(reservation.statut)}
                 <span>{reservation.statut}</span>
               </Badge>
-              
-              {reservation.statut === 'CONFIRMEE' && (
+
+              <Button
+                onClick={() => setIsPDFModalOpen(true)}
+                variant="outline"
+                className="text-orange-600 border-orange-300 hover:bg-orange-50"
+                title="Générer un document"
+              >
+                <FileDown className="w-4 h-4 mr-2" />
+                Document
+              </Button>
+
+              {reservation.statut === 'pending' && onConfirmReservation && (
+                <Button
+                  onClick={() => onConfirmReservation(reservation)}
+                  className="bg-green-600 hover:bg-green-700 text-white"
+                  title="Confirmer la réservation"
+                >
+                  <CheckCircle className="w-4 h-4 mr-2" />
+                  Confirmer
+                </Button>
+              )}
+
+              {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
                 <>
                   <Button
                     onClick={() => setIsProlongationModalOpen(true)}
@@ -421,14 +452,38 @@ export default function ReservationDetailPage({
                   <Button
                     onClick={() => setIsEndCareModalOpen(true)}
                     variant="outline"
-                    className="text-red-600 border-red-600 hover:bg-red-50"
+                    className="text-orange-600 border-orange-300 hover:bg-orange-50"
                   >
-                    <X className="w-4 h-4 mr-2" />
+                    <FileText className="w-4 h-4 mr-2" />
                     Fin de prise en charge
                   </Button>
                 </>
               )}
-              
+
+              {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && onChangeRoom && (
+                <Button
+                  onClick={() => onChangeRoom(reservation)}
+                  variant="outline"
+                  className="text-purple-600 border-purple-300 hover:bg-purple-50"
+                  title="Changer de chambre"
+                >
+                  <ArrowLeftRight className="w-4 h-4 mr-2" />
+                  Changer chambre
+                </Button>
+              )}
+
+              {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && onCancelReservation && (
+                <Button
+                  onClick={() => onCancelReservation(reservation)}
+                  variant="outline"
+                  className="text-red-600 border-red-300 hover:bg-red-50"
+                  title="Annuler la réservation"
+                >
+                  <XCircle className="w-4 h-4 mr-2" />
+                  Annuler
+                </Button>
+              )}
+
               <Button
                 onClick={handleEditReservation}
                 variant="outline"
@@ -436,7 +491,7 @@ export default function ReservationDetailPage({
                 <Edit className="w-4 h-4 mr-2" />
                 Modifier
               </Button>
-              
+
               <Button
                 onClick={handleGenerateInvoice}
                 className="bg-green-600 hover:bg-green-700 text-white"
@@ -1002,6 +1057,15 @@ export default function ReservationDetailPage({
         reservation={reservation}
         hotels={hotel ? [hotel] : []}
         operateurs={operateur ? [operateur] : []}
+        templates={templates}
+      />
+
+      <ReservationPDFModal
+        isOpen={isPDFModalOpen}
+        onClose={() => setIsPDFModalOpen(false)}
+        reservation={reservation}
+        hotel={hotel}
+        operateur={operateur}
         templates={templates}
       />
     </div>

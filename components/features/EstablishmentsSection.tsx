@@ -67,18 +67,16 @@ export default function EstablishmentsSection({ onEstablishmentSelect, currentSe
 
   const handleAddNew = () => {
     setFormData({
-      nom: 'Hôtel Le Grand Paris',
-      adresse: '123 Avenue des Champs-Élysées',
-      ville: 'Paris',
-      code_postal: '75008',
-      telephone: '01 42 56 78 90',
-      email: 'contact@hotelgrandparis.fr',
-      gestionnaire: 'Jean Dupont',
+      nom: '',
+      adresse: '',
+      ville: '',
+      code_postal: '',
+      telephone: '',
+      email: '',
+      gestionnaire: '',
       statut: 'ACTIF',
-      chambres_total: 45,
-      chambres_occupees: 32,
-      taux_occupation: 71,
-      siret: '12345678900012'  // SIRET sans espaces (14 caractères)
+      chambres_total: 0,
+      siret: ''
     });
     setIsEditing(false);
     setShowForm(true);

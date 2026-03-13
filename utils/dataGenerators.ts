@@ -773,18 +773,60 @@ Merci de votre confiance.`,
         exemple: '693.00'
       },
       {
-        nom: 'mode_paiement',
-        description: 'Mode de paiement',
-        type: 'texte',
-        obligatoire: true,
-        exemple: 'Virement bancaire'
-      },
-      {
         nom: 'date_echeance',
         description: 'Date d\'échéance',
         type: 'date',
         obligatoire: true,
         exemple: '30/01/2024'
+      },
+      {
+        nom: 'nom_destinataire',
+        description: 'Nom du destinataire',
+        type: 'texte',
+        obligatoire: true,
+        exemple: 'SAMUSOCIAL DE PARIS'
+      },
+      {
+        nom: 'service_destinataire',
+        description: 'Service du destinataire',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Service Comptabilité'
+      },
+      {
+        nom: 'adresse_destinataire',
+        description: 'Adresse du destinataire',
+        type: 'adresse',
+        obligatoire: false,
+        exemple: '15 rue Jean Baptiste Berlier 75013 Paris'
+      },
+      {
+        nom: 'email_destinataire',
+        description: 'Email du destinataire',
+        type: 'email',
+        obligatoire: false,
+        exemple: 'coordination@samusocial-75.fr'
+      },
+      {
+        nom: 'numero_marche',
+        description: 'Numéro de marché',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'MRC-2026-001'
+      },
+      {
+        nom: 'date_debut',
+        description: 'Date de début de période',
+        type: 'date',
+        obligatoire: false,
+        exemple: '01/01/2026'
+      },
+      {
+        nom: 'date_fin',
+        description: 'Date de fin de période',
+        type: 'date',
+        obligatoire: false,
+        exemple: '31/01/2026'
       }
     ],
     statut: 'actif',
@@ -971,11 +1013,46 @@ Merci de votre confiance.`,
         exemple: 'Accompagnement social obligatoire'
       },
       {
-        nom: 'date_signature',
-        description: 'Date de signature',
-        type: 'date',
+        nom: 'numero_reservation',
+        description: 'Numéro de réservation',
+        type: 'texte',
         obligatoire: true,
-        exemple: '25/01/2024'
+        exemple: '2026-0042'
+      },
+      {
+        nom: 'nombre_personnes',
+        description: 'Nombre de personnes',
+        type: 'nombre',
+        obligatoire: false,
+        exemple: '2'
+      },
+      {
+        nom: 'chef_famille',
+        description: 'Nom & Prénom Chef de famille',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'DUPONT Marie'
+      },
+      {
+        nom: 'occupant_1',
+        description: 'Nom & Prénom occupant 1',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'DUPONT Jean'
+      },
+      {
+        nom: 'occupant_2',
+        description: 'Nom & Prénom occupant 2',
+        type: 'texte',
+        obligatoire: false,
+        exemple: ''
+      },
+      {
+        nom: 'total_ttc',
+        description: 'Total TTC',
+        type: 'montant',
+        obligatoire: true,
+        exemple: '1400.00'
       }
     ],
     statut: 'actif',
@@ -1183,14 +1260,112 @@ Date: {{date_signature}}`,
         description: 'Coût de la prestation',
         type: 'montant',
         obligatoire: true,
-        exemple: '1262.8 Euro TTC'
+        exemple: '1262.80'
       },
       {
-        nom: 'date_signature',
-        description: 'Date de signature',
-        type: 'date',
+        nom: 'numero_prolongation',
+        description: 'Numéro de prolongation',
+        type: 'texte',
         obligatoire: true,
-        exemple: '01/02/2025'
+        exemple: 'PROL-2026-042'
+      },
+      {
+        nom: 'nom_prescripteur',
+        description: 'Nom du prescripteur',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Jean Martin'
+      },
+      {
+        nom: 'organisme_prescripteur',
+        description: 'Organisme prescripteur',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Croix-Rouge'
+      },
+      {
+        nom: 'nom_beneficiaire',
+        description: 'Nom du bénéficiaire',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'DUPONT'
+      },
+      {
+        nom: 'prenom_beneficiaire',
+        description: 'Prénom du bénéficiaire',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Marie'
+      },
+      {
+        nom: 'date_arrivee',
+        description: 'Date d\'arrivée initiale',
+        type: 'date',
+        obligatoire: false,
+        exemple: '01/01/2026'
+      },
+      {
+        nom: 'date_depart',
+        description: 'Date de départ initiale',
+        type: 'date',
+        obligatoire: false,
+        exemple: '31/01/2026'
+      },
+      {
+        nom: 'prix_nuit',
+        description: 'Prix par nuit TTC',
+        type: 'montant',
+        obligatoire: false,
+        exemple: '45.00'
+      },
+      {
+        nom: 'total_ttc',
+        description: 'Total TTC',
+        type: 'montant',
+        obligatoire: false,
+        exemple: '1260.00'
+      },
+      {
+        nom: 'montant_supplementaire',
+        description: 'Montant supplémentaire de la prolongation',
+        type: 'montant',
+        obligatoire: false,
+        exemple: '315.00'
+      },
+      {
+        nom: 'prise_charge',
+        description: 'Montant pris en charge',
+        type: 'montant',
+        obligatoire: false,
+        exemple: '315.00'
+      },
+      {
+        nom: 'reste_charge',
+        description: 'Reste à charge',
+        type: 'montant',
+        obligatoire: false,
+        exemple: '0.00'
+      },
+      {
+        nom: 'chef_famille',
+        description: 'Nom & Prénom Chef de famille',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'DUPONT Marie'
+      },
+      {
+        nom: 'occupant_1',
+        description: 'Nom & Prénom occupant 1',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'DUPONT Jean'
+      },
+      {
+        nom: 'conditions_particulieres',
+        description: 'Conditions particulières',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Accompagnement social en cours'
       }
     ],
     statut: 'actif',
@@ -1584,18 +1759,102 @@ Date: {{date_signature}}`,
         exemple: 'Accompagnement social terminé'
       },
       {
-        nom: 'client_vsp',
-        description: 'Client VSP',
+        nom: 'numero_fin_charge',
+        description: 'Numéro de fin de prise en charge',
         type: 'texte',
         obligatoire: true,
-        exemple: 'SAMUSOCIAL DE PARIS'
+        exemple: 'FIN-2026-042'
       },
       {
-        nom: 'date_signature',
-        description: 'Date de signature',
+        nom: 'date_arrivee',
+        description: 'Date d\'arrivée',
         type: 'date',
         obligatoire: true,
-        exemple: '22/01/2025'
+        exemple: '01/01/2026'
+      },
+      {
+        nom: 'date_depart',
+        description: 'Date de départ',
+        type: 'date',
+        obligatoire: true,
+        exemple: '22/01/2026'
+      },
+      {
+        nom: 'nombre_nuits',
+        description: 'Nombre de nuits',
+        type: 'nombre',
+        obligatoire: true,
+        exemple: '21'
+      },
+      {
+        nom: 'date_fin',
+        description: 'Date de fin de prise en charge',
+        type: 'date',
+        obligatoire: true,
+        exemple: '22/01/2026'
+      },
+      {
+        nom: 'nom_prescripteur',
+        description: 'Nom du prescripteur',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Jean Martin'
+      },
+      {
+        nom: 'organisme_prescripteur',
+        description: 'Organisme prescripteur',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Croix-Rouge'
+      },
+      {
+        nom: 'telephone_prescripteur',
+        description: 'Téléphone prescripteur',
+        type: 'telephone',
+        obligatoire: false,
+        exemple: '01 98 76 54 32'
+      },
+      {
+        nom: 'email_prescripteur',
+        description: 'Email prescripteur',
+        type: 'email',
+        obligatoire: false,
+        exemple: 'contact@croix-rouge.fr'
+      },
+      {
+        nom: 'prix_nuit',
+        description: 'Prix par nuit TTC',
+        type: 'montant',
+        obligatoire: true,
+        exemple: '45.00'
+      },
+      {
+        nom: 'total_ttc',
+        description: 'Total TTC',
+        type: 'montant',
+        obligatoire: true,
+        exemple: '945.00'
+      },
+      {
+        nom: 'prise_charge',
+        description: 'Montant pris en charge',
+        type: 'montant',
+        obligatoire: true,
+        exemple: '945.00'
+      },
+      {
+        nom: 'reste_charge',
+        description: 'Reste à charge',
+        type: 'montant',
+        obligatoire: true,
+        exemple: '0.00'
+      },
+      {
+        nom: 'conditions_particulieres',
+        description: 'Conditions particulières / Observations',
+        type: 'texte',
+        obligatoire: false,
+        exemple: 'Accompagnement social terminé'
       }
     ],
     statut: 'actif',

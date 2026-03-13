@@ -7,6 +7,7 @@ import { Button } from '../ui/button';
 import { AlertCircle, RefreshCw, Search } from 'lucide-react';
 import AvailabilitySearchForm, { AvailabilitySearchCriteria } from '../features/AvailabilitySearchForm';
 import AvailabilityResults, { AvailableRoom } from '../features/AvailabilityResults';
+import OneClickReservationModal from '../modals/OneClickReservationModal';
 import { useAllHotels, useRoomCategories, useRooms, useHotelEquipmentCRUD } from '@/hooks/useSupabase';
 import { supabase } from '@/lib/supabase';
 import { Room, RoomCategory, Hotel as HotelType, HotelEquipment } from '@/lib/supabase';
@@ -32,6 +33,9 @@ export default function AvailabilitySearchPage({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+
+  // One-click reservation modal
+  const [showOneClickModal, setShowOneClickModal] = useState(false);
 
   // Loading state for the overall component
   const isLoading = hotelsLoading || categoriesLoading;
@@ -225,8 +229,22 @@ export default function AvailabilitySearchPage({
         hotels={hotels}
         categories={categories}
         onSearch={handleSearch}
+        onOneClickReservation={() => setShowOneClickModal(true)}
         isLoading={isSearching}
         selectedHotelId={selectedHotelId}
+      />
+
+      {/* One-Click Reservation Modal */}
+      <OneClickReservationModal
+        isOpen={showOneClickModal}
+        onClose={() => setShowOneClickModal(false)}
+        hotels={hotels}
+        categories={categories}
+        selectedHotelId={selectedHotelId}
+        onSuccess={() => {
+          setShowOneClickModal(false);
+          if (searchCriteria) handleSearch(searchCriteria);
+        }}
       />
 
       {/* Search Error */}

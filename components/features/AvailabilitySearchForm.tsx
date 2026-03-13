@@ -6,7 +6,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
-import { Search, X, ChevronDown, Calendar, Users, Hotel, Filter } from 'lucide-react';
+import { Search, X, ChevronDown, Calendar, Users, Hotel, Filter, Zap } from 'lucide-react';
 import { Hotel as HotelType, RoomCategory } from '@/lib/supabase';
 
 export interface AvailabilitySearchCriteria {
@@ -22,6 +22,7 @@ interface AvailabilitySearchFormProps {
   hotels: HotelType[];
   categories: RoomCategory[];
   onSearch: (criteria: AvailabilitySearchCriteria) => void;
+  onOneClickReservation?: () => void;
   isLoading?: boolean;
   className?: string;
   selectedHotelId?: number | null;
@@ -31,6 +32,7 @@ export default function AvailabilitySearchForm({
   hotels,
   categories,
   onSearch,
+  onOneClickReservation,
   isLoading = false,
   className = '',
   selectedHotelId = null
@@ -258,8 +260,8 @@ export default function AvailabilitySearchForm({
             </div>
           </div>
 
-          {/* Action Buttons - More compact */}
-          <div className="flex gap-2 pt-1">
+          {/* Action Buttons */}
+          <div className="flex flex-wrap gap-2 pt-1">
             <Button
               type="submit"
               disabled={!canSearch || isLoading}
@@ -279,6 +281,17 @@ export default function AvailabilitySearchForm({
               <X className="h-3.5 w-3.5 mr-1.5" />
               Effacer
             </Button>
+            {onOneClickReservation && (
+              <Button
+                type="button"
+                onClick={onOneClickReservation}
+                className="h-9 px-4 text-sm bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white border-0 shadow-sm"
+                size="sm"
+              >
+                <Zap className="h-3.5 w-3.5 mr-1.5" />
+                Réservation en un clic
+              </Button>
+            )}
           </div>
         </form>
       </CardContent>

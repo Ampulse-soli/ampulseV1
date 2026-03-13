@@ -109,10 +109,12 @@ export default function ComptabilitePage({
   selectedHotelId,
   activeSubTab = 'comptabilite-journaux',
 }: ComptabilitePageProps) {
-  const [activeTab, setActiveTab] = useState(activeSubTab || 'comptabilite-journaux');
+  const [activeTab, setActiveTab] = useState(
+    activeSubTab && activeSubTab !== 'comptabilite' ? activeSubTab : 'comptabilite-journaux'
+  );
 
   useEffect(() => {
-    if (activeSubTab) setActiveTab(activeSubTab);
+    if (activeSubTab && activeSubTab !== 'comptabilite') setActiveTab(activeSubTab);
   }, [activeSubTab]);
 
   const hotelId = selectedHotelId || hotels[0]?.id;
