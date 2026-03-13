@@ -1,11 +1,10 @@
 "use client";
 
-import { Bell, Search, Settings, User, ExternalLink } from 'lucide-react';
+import { Bell, Search, Settings, User } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Badge } from '../ui/badge';
 import { Notification } from '@/lib/supabase';
-import Link from 'next/link';
 
 interface HeaderProps {
   notifications: Notification[];
@@ -26,13 +25,6 @@ export default function Header({ notifications, onNotificationClick }: HeaderPro
         </div>
 
         <div className="flex items-center space-x-4">
-          <Link href="/pms-home">
-            <Button variant="outline" className="flex items-center space-x-2">
-              <ExternalLink className="h-4 w-4" />
-              <span>Réserver</span>
-            </Button>
-          </Link>
-
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
             <Input
