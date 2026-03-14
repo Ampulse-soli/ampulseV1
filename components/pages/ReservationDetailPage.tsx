@@ -28,7 +28,8 @@ import {
   CalendarX,
   Receipt,
   FileDown,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Eye
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -70,7 +71,10 @@ export default function ReservationDetailPage({
   const [isProlongationModalOpen, setIsProlongationModalOpen] = useState(false);
   const [isEndCareModalOpen, setIsEndCareModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
-  const { documents: generatedDocs, hasDocument, recordGeneratedDocument, refreshDocuments } = useReservationDocuments(reservation.id);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewDocName, setPreviewDocName] = useState('');
+  const [regenerating, setRegenerating] = useState<number | null>(null);
+  const { documents: generatedDocs, hasDocument, getDocumentsByType, recordGeneratedDocument, refreshDocuments } = useReservationDocuments(reservation.id);
   const { prolongations, loading: prolongationsLoading } = useReservationProlongations(reservation.id);
 
   const getStatusColor = (status: string) => {
@@ -351,6 +355,55 @@ export default function ReservationDetailPage({
     }
   };
 
+  // Régénère un PDF à partir des variables sauvegardées en DB (preview ou download)
+  const regenerateFromDoc = async (doc: typeof generatedDocs[0], mode: 'preview' | 'download') => {
+    const template = templates.find(t => t.id === doc.template_id);
+    if (!template) {
+      // Fallback : chercher par type
+      const fallback = templates.find(t => t.type === doc.type);
+      if (!fallback) {
+        alert('Template introuvable pour ce document');
+        return;
+      }
+      return regenerateFromDoc({ ...doc, template_id: fallback.id }, mode);
+    }
+
+    setRegenerating(doc.id);
+    try {
+      const variables = (doc.variables_remplies || {}) as Record<string, string>;
+
+      if (mode === 'preview') {
+        const url = await PDFGenerator.previewPDF({ template, variables });
+        setPreviewUrl(url);
+        setPreviewDocName(doc.nom);
+      } else {
+        await PDFGenerator.downloadPDF({
+          template,
+          variables,
+          filename: `${doc.nom.replace(/\s+/g, '_')}.pdf`,
+        });
+      }
+    } catch (error) {
+      console.error('Erreur régénération document:', error);
+      alert('Erreur lors de la régénération du document.');
+    } finally {
+      setRegenerating(null);
+    }
+  };
+
+  // Map un type de processus vers le type de document correspondant
+  const PROCESSUS_TO_DOC_TYPE: Record<string, string> = {
+    'Bon de confirmation': 'bon_reservation',
+    'Bon de prolongation': 'prolongation_reservation',
+    'Fin de prise en charge': 'fin_prise_charge',
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewDocName('');
+  };
+
   const handleDeleteReservation = () => {
     if (confirm('Êtes-vous sûr de vouloir supprimer cette réservation ?')) {
       onDeleteReservation?.(reservation.id);
@@ -559,29 +612,55 @@ export default function ReservationDetailPage({
                       { label: 'Bon de confirmation', statut: processus.etapes.bonHebergement.statut, num: processus.etapes.bonHebergement.numero, valid: 'valide' },
                       { label: 'Bon de prolongation', statut: processus.etapes.bonCommande.statut, num: processus.etapes.bonCommande.numero, montant: processus.etapes.bonCommande.montant, valid: 'valide' },
                       { label: 'Fin de prise en charge', statut: processus.etapes.facture.statut, num: processus.etapes.facture.numero, montant: processus.etapes.facture.montant, valid: 'payee' },
-                    ].map((etape, i) => (
-                      <div key={i} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-gray-50 text-sm">
-                        <div className="flex items-center gap-2">
-                          {etape.statut === etape.valid ? (
-                            <CheckCircle className="w-3.5 h-3.5 text-green-600" />
-                          ) : (
-                            <Clock className="w-3.5 h-3.5 text-gray-400" />
-                          )}
-                          <span className="font-medium">{etape.label}</span>
-                          {etape.num && <span className="text-xs text-gray-400">{etape.num}</span>}
+                    ].map((etape, i) => {
+                      const docType = PROCESSUS_TO_DOC_TYPE[etape.label];
+                      const docs = docType ? getDocumentsByType(docType) : [];
+                      const latestDoc = docs.length > 0 ? docs[0] : null;
+
+                      return (
+                        <div key={i} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-gray-50 text-sm">
+                          <div className="flex items-center gap-2">
+                            {etape.statut === etape.valid ? (
+                              <CheckCircle className="w-3.5 h-3.5 text-green-600" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 text-gray-400" />
+                            )}
+                            <span className="font-medium">{etape.label}</span>
+                            {etape.num && <span className="text-xs text-gray-400">{etape.num}</span>}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {etape.montant && <span className="text-xs text-gray-500">{etape.montant}€</span>}
+                            {latestDoc && (
+                              <>
+                                <button
+                                  onClick={() => regenerateFromDoc(latestDoc, 'preview')}
+                                  disabled={regenerating === latestDoc.id}
+                                  className="p-1 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
+                                  title="Prévisualiser"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => regenerateFromDoc(latestDoc, 'download')}
+                                  disabled={regenerating === latestDoc.id}
+                                  className="p-1 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
+                                  title="Télécharger"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                            <Badge className={`text-xs ${
+                              etape.statut === etape.valid ? 'bg-green-100 text-green-800' :
+                              etape.statut === 'refuse' || etape.statut === 'impayee' ? 'bg-red-100 text-red-800' :
+                              'bg-gray-100 text-gray-600'
+                            }`}>
+                              {etape.statut}
+                            </Badge>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          {etape.montant && <span className="text-xs text-gray-500">{etape.montant}€</span>}
-                          <Badge className={`text-xs ${
-                            etape.statut === etape.valid ? 'bg-green-100 text-green-800' :
-                            etape.statut === 'refuse' || etape.statut === 'impayee' ? 'bg-red-100 text-red-800' :
-                            'bg-gray-100 text-gray-600'
-                          }`}>
-                            {etape.statut}
-                          </Badge>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </CardContent>
               </Card>
@@ -658,9 +737,27 @@ export default function ReservationDetailPage({
                             <FileCheck className="w-3.5 h-3.5 text-green-600 shrink-0" />
                             <span className="truncate text-gray-700">{doc.nom}</span>
                           </div>
-                          <span className="text-xs text-gray-400 shrink-0 ml-2">
-                            {new Date(doc.date_generation).toLocaleDateString('fr-FR')}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                            <button
+                              onClick={() => regenerateFromDoc(doc, 'preview')}
+                              disabled={regenerating === doc.id}
+                              className="p-1 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
+                              title="Prévisualiser"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => regenerateFromDoc(doc, 'download')}
+                              disabled={regenerating === doc.id}
+                              className="p-1 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
+                              title="Télécharger"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-xs text-gray-400">
+                              {new Date(doc.date_generation).toLocaleDateString('fr-FR')}
+                            </span>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -730,6 +827,38 @@ export default function ReservationDetailPage({
           </div>
         </div>
       </div>
+
+      {/* Modal prévisualisation PDF */}
+      {previewUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg shadow-xl w-[90vw] h-[90vh] max-w-5xl flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b">
+              <h3 className="font-semibold text-gray-900 truncate">{previewDocName}</h3>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewUrl}
+                  download={`${previewDocName.replace(/\s+/g, '_')}.pdf`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Télécharger
+                </a>
+                <button
+                  onClick={closePreview}
+                  className="p-1.5 rounded hover:bg-gray-100 text-gray-500 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={previewUrl}
+              className="flex-1 w-full"
+              title={`Prévisualisation - ${previewDocName}`}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Modals */}
       <ProlongationModal

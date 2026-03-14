@@ -203,21 +203,22 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
       let transformedOperateurs: OperateurSocial[] = [];
       
       try {
-        // Charger les hôtels depuis Supabase
-        const { data: hotelsData, error: hotelsError } = await supabase
-          .from('hotels')
-          .select('*')
-          .order('nom');
+        // Charger les hôtels depuis Supabase (avec timeout pour éviter blocage)
+        const hotelsPromise = supabase.from('hotels').select('*').order('nom');
+        const hotelsResult = await Promise.race([
+          hotelsPromise,
+          new Promise<{ data: null; error: { message: string } }>((resolve) =>
+            setTimeout(() => resolve({ data: null, error: { message: 'Timeout' } }), 10000)
+          ),
+        ]);
 
-        if (hotelsError) {
-          // Fallback to generated data if Supabase query fails
+        if (hotelsResult.error || !hotelsResult.data) {
           const fallbackHotels = generateHotels();
           setHotels(fallbackHotels);
           transformedHotels = fallbackHotels;
           onHotelsLoaded(fallbackHotels);
         } else {
-          // Transformer les données Supabase pour correspondre au format attendu
-          transformedHotels = hotelsData?.map(hotel => ({
+          transformedHotels = hotelsResult.data.map((hotel: any) => ({
             id: hotel.id,
             nom: hotel.nom,
             adresse: hotel.adresse,
@@ -230,26 +231,26 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
             chambresTotal: hotel.chambres_total || 0,
             chambresOccupees: hotel.chambres_occupees || 0,
             tauxOccupation: hotel.taux_occupation || 0
-          })) || [];
-
+          }));
           setHotels(transformedHotels);
           onHotelsLoaded(transformedHotels);
         }
 
         // Charger les opérateurs sociaux depuis Supabase
-        const { data: operateursData, error: operateursError } = await supabase
-          .from('operateurs_sociaux')
-          .select('*')
-          .order('nom');
+        const operateursPromise = supabase.from('operateurs_sociaux').select('*').order('nom');
+        const operateursResult = await Promise.race([
+          operateursPromise,
+          new Promise<{ data: null; error: { message: string } }>((resolve) =>
+            setTimeout(() => resolve({ data: null, error: { message: 'Timeout' } }), 10000)
+          ),
+        ]);
 
-        if (operateursError) {
-          // Fallback to generated data if Supabase query fails
+        if (operateursResult.error || !operateursResult.data) {
           const fallbackOperateurs = generateOperateursSociaux();
           setOperateurs(fallbackOperateurs);
           transformedOperateurs = fallbackOperateurs;
         } else {
-          // Transformer les données Supabase pour correspondre au format attendu
-          transformedOperateurs = operateursData?.map(operateur => ({
+          transformedOperateurs = operateursResult.data.map((operateur: any) => ({
             id: operateur.id,
             nom: operateur.nom,
             prenom: operateur.prenom,
@@ -262,8 +263,7 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
             nombreReservations: 0,
             dateCreation: operateur.created_at ? new Date(operateur.created_at).toLocaleDateString('fr-FR') : '',
             notes: ''
-          })) || [];
-
+          }));
           setOperateurs(transformedOperateurs);
         }
 
@@ -275,11 +275,10 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
         setMessages(generateMessages(generateConversations(transformedOperateurs)));
         setUsers(generateUsers(transformedHotels));
         setTemplates(generateDocumentTemplates());
-        
-        setIsLoading(false);
       } catch (error) {
-        // Error occurred while loading data
+        console.error('Erreur lors du chargement des données:', error);
         setError('Erreur lors du chargement des données');
+      } finally {
         setIsLoading(false);
       }
     };

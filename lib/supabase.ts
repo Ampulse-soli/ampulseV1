@@ -17,7 +17,14 @@ if (typeof window !== 'undefined' && supabaseUrl.includes('127.0.0.1')) {
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
 // Admin client for operations that need service role permissions (bypasses RLS)
-export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey)
+// persistSession: false + autoRefreshToken: false → avoids creating a second
+// GoTrueClient that competes for the same browser lock and deadlocks getSession()
+export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+  },
+})
 
 // Types générés pour Supabase
 export interface Database {
