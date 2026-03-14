@@ -21,7 +21,6 @@ import {
   Building,
   Search,
   Users,
-  LayoutDashboard,
   CalendarCheck,
   CalendarDays,
   BookOpen,
@@ -43,17 +42,17 @@ interface SidebarProps {
   };
 }
 
-// Map sidebar tab IDs to permission module IDs
-const TAB_MODULE_MAP: Record<string, string> = {
-  'reservations-disponibilite': 'tableau_de_bord',
-  'reservations-calendrier': 'reservations',
-  'reservations-liste': 'reservations',
-  'maintenance': 'maintenance',
-  'analyses-donnees': 'tableau_de_bord',
-  'comptabilite': 'comptabilite',
-  'clients': 'clients',
-  'gestion-etablissement': 'etablissements',
-  'parametres': 'parametres',
+// Map sidebar tab IDs to granular permission keys
+const TAB_PERMISSION_MAP: Record<string, string> = {
+  'reservations-disponibilite': 'reserver.voir',
+  'reservations-calendrier': 'calendrier.voir',
+  'reservations-liste': 'reservations.voir_liste',
+  'maintenance': 'maintenance.voir',
+  'analyses-donnees': 'analyses.voir',
+  'comptabilite': 'comptabilite.voir',
+  'clients': 'clients.voir',
+  'gestion-etablissement': 'etablissements.voir',
+  'parametres': 'parametres.voir',
 };
 
 export default function Sidebar({ activeTab, onTabChange, features }: SidebarProps) {
@@ -114,8 +113,8 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
   const tabs = [
     {
       id: 'reservations-disponibilite',
-      label: 'Tableau de bord',
-      icon: LayoutDashboard,
+      label: 'Réserver',
+      icon: CalendarCheck,
       alwaysVisible: true
     },
     {
@@ -175,10 +174,10 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
 
   const visibleTabs = tabs.filter(tab => {
     if (!tab.alwaysVisible) return false;
-    // Check permission for this tab's module
-    const moduleId = TAB_MODULE_MAP[tab.id];
-    if (!moduleId) return true; // No module mapping = always visible
-    return hasPermission(moduleId, 'view');
+    // Check granular permission for this tab
+    const permKey = TAB_PERMISSION_MAP[tab.id];
+    if (!permKey) return true; // No mapping = always visible
+    return hasPermission(permKey);
   });
 
   const handleTabClick = (tabId: string) => {

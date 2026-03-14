@@ -64,10 +64,19 @@ export async function GET(request: NextRequest) {
       .select('*')
       .in('profile_id', profileIds);
 
+    // Get granular permissions
+    const { data: granularPerms } = await admin
+      .from('user_granular_permissions')
+      .select('profile_id, permission_key')
+      .in('profile_id', profileIds);
+
     // Combine profiles with their permissions
     const usersWithPermissions = profiles?.map(p => ({
       ...p,
-      permissions: permissions?.filter(perm => perm.profile_id === p.id) || []
+      permissions: permissions?.filter(perm => perm.profile_id === p.id) || [],
+      granularPermissions: granularPerms
+        ?.filter(gp => gp.profile_id === p.id)
+        .map(gp => gp.permission_key) || []
     })) || [];
 
     return NextResponse.json({ data: usersWithPermissions });
@@ -99,7 +108,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { email, password, nom, prenom, telephone, permissions } = body;
+    const { email, password, nom, prenom, telephone, permissions, granularPermissions } = body;
 
     if (!email || !password || !nom || !prenom) {
       return NextResponse.json({ error: 'Champs obligatoires manquants (email, password, nom, prenom)' }, { status: 400 });
@@ -154,7 +163,16 @@ export async function POST(request: NextRequest) {
       await admin.from('profiles').update({ telephone }).eq('id', newAuthUser.user.id);
     }
 
-    // Set permissions if provided
+    // Set granular permissions if provided (new system)
+    if (granularPermissions && Array.isArray(granularPermissions) && granularPermissions.length > 0) {
+      const granularRows = granularPermissions.map((key: string) => ({
+        profile_id: newAuthUser.user!.id,
+        permission_key: key,
+      }));
+      await admin.from('user_granular_permissions').insert(granularRows);
+    }
+
+    // Legacy: Set old permissions if provided
     if (permissions && Array.isArray(permissions)) {
       const permissionRows = permissions.map((perm: any) => ({
         profile_id: newAuthUser.user!.id,
@@ -165,7 +183,6 @@ export async function POST(request: NextRequest) {
         can_delete: perm.can_delete ?? false,
         can_export: perm.can_export ?? false,
       }));
-
       await admin.from('user_permissions').insert(permissionRows);
     }
 
@@ -181,10 +198,16 @@ export async function POST(request: NextRequest) {
       .select('*')
       .eq('profile_id', newAuthUser.user.id);
 
+    const { data: userGranular } = await admin
+      .from('user_granular_permissions')
+      .select('permission_key')
+      .eq('profile_id', newAuthUser.user.id);
+
     return NextResponse.json({
       data: {
         ...createdProfile,
-        permissions: userPerms || []
+        permissions: userPerms || [],
+        granularPermissions: userGranular?.map(g => g.permission_key) || []
       }
     }, { status: 201 });
 
@@ -215,7 +238,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { userId, nom, prenom, telephone, statut, permissions } = body;
+    const { userId, nom, prenom, telephone, statut, permissions, granularPermissions } = body;
 
     if (!userId) {
       return NextResponse.json({ error: 'userId requis' }, { status: 400 });
@@ -247,12 +270,24 @@ export async function PUT(request: NextRequest) {
       await admin.from('profiles').update(updates).eq('id', userId);
     }
 
-    // Update permissions if provided
-    if (permissions && Array.isArray(permissions)) {
-      // Delete existing permissions
-      await admin.from('user_permissions').delete().eq('profile_id', userId);
+    // Update granular permissions if provided (new system)
+    if (granularPermissions && Array.isArray(granularPermissions)) {
+      // Delete existing granular permissions
+      await admin.from('user_granular_permissions').delete().eq('profile_id', userId);
 
-      // Insert new permissions
+      // Insert new granular permissions
+      if (granularPermissions.length > 0) {
+        const granularRows = granularPermissions.map((key: string) => ({
+          profile_id: userId,
+          permission_key: key,
+        }));
+        await admin.from('user_granular_permissions').insert(granularRows);
+      }
+    }
+
+    // Legacy: Update old permissions if provided
+    if (permissions && Array.isArray(permissions)) {
+      await admin.from('user_permissions').delete().eq('profile_id', userId);
       const permissionRows = permissions.map((perm: any) => ({
         profile_id: userId,
         module: perm.module,
@@ -262,7 +297,6 @@ export async function PUT(request: NextRequest) {
         can_delete: perm.can_delete ?? false,
         can_export: perm.can_export ?? false,
       }));
-
       if (permissionRows.length > 0) {
         await admin.from('user_permissions').insert(permissionRows);
       }
@@ -280,10 +314,16 @@ export async function PUT(request: NextRequest) {
       .select('*')
       .eq('profile_id', userId);
 
+    const { data: userGranular } = await admin
+      .from('user_granular_permissions')
+      .select('permission_key')
+      .eq('profile_id', userId);
+
     return NextResponse.json({
       data: {
         ...updatedProfile,
-        permissions: userPerms || []
+        permissions: userPerms || [],
+        granularPermissions: userGranular?.map(g => g.permission_key) || []
       }
     });
 

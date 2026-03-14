@@ -136,6 +136,9 @@ export class PDFGenerator {
     processedContent = processedContent.replace(/{{DATE_ACTUELLE}}/g, currentDate);
     processedContent = processedContent.replace(/{{date_generation}}/g, currentDate);
 
+    // Nettoyage final : supprimer tout placeholder {{...}} restant
+    processedContent = processedContent.replace(/\{\{[a-zA-Z0-9_]+\}\}/g, '');
+
     return processedContent;
   }
 

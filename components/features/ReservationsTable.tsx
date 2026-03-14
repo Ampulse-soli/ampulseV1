@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
-import ReservationPDFModal from '../modals/ReservationPDFModal';
 
 import {
   Search,
@@ -14,17 +13,8 @@ import {
   User,
   Building2,
   Euro,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  FileText,
-  ArrowRight,
   Eye,
-  FileDown,
-  Plus,
   X,
-  ArrowLeftRight
 } from 'lucide-react';
 import { Reservation, ProcessusReservation, Hotel, DocumentTemplate } from '../../types';
 
@@ -32,7 +22,7 @@ interface ReservationsTableProps {
   reservations: Reservation[];
   processus: ProcessusReservation[];
   hotels?: Hotel[];
-  templates: DocumentTemplate[];
+  templates?: DocumentTemplate[];
   onReservationSelect: (reservation: Reservation) => void;
   onProlongReservation?: (reservation: Reservation) => void;
   onEndCare?: (reservation: Reservation) => void;
@@ -41,7 +31,7 @@ interface ReservationsTableProps {
   onChangeRoom?: (reservation: Reservation) => void;
 }
 
-export default function ReservationsTable({ reservations, processus, hotels = [], templates, onReservationSelect, onProlongReservation, onEndCare, onUpdateReservation, onCancelReservation, onChangeRoom }: ReservationsTableProps) {
+export default function ReservationsTable({ reservations, processus, hotels = [], onReservationSelect }: ReservationsTableProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -49,8 +39,6 @@ export default function ReservationsTable({ reservations, processus, hotels = []
   const [dateFilter, setDateFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedProcessus, setSelectedProcessus] = useState<ProcessusReservation | null>(null);
-  const [pdfReservation, setPdfReservation] = useState<Reservation | null>(null);
-  const [isPDFModalOpen, setIsPDFModalOpen] = useState(false);
 
   const getStatusColor = (statut: string) => {
     switch (statut) {
@@ -180,31 +168,6 @@ export default function ReservationsTable({ reservations, processus, hotels = []
 
   const handleCloseProcessus = () => {
     setSelectedProcessus(null);
-  };
-
-  // Ouvrir le modal de génération de documents PDF
-  const handleOpenPDFModal = (reservation: Reservation) => {
-    setPdfReservation(reservation);
-    setIsPDFModalOpen(true);
-  };
-
-  // Fonctions de gestion des réservations
-  const handleConfirmReservation = async (reservation: Reservation) => {
-    if (onUpdateReservation) {
-      onUpdateReservation({ ...reservation, statut: 'confirmed' });
-    }
-  };
-
-  const handleProlongReservation = async (reservation: Reservation) => {
-    if (onProlongReservation) {
-      onProlongReservation(reservation);
-    }
-  };
-
-  const handleEndCareReservation = async (reservation: Reservation) => {
-    if (onEndCare) {
-      onEndCare(reservation);
-    }
   };
 
   return (
@@ -362,171 +325,92 @@ export default function ReservationsTable({ reservations, processus, hotels = []
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-200">
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Usager</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Établissement</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Chambre</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Dates</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Prescripteur</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Prix</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Statut</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Processus</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Actions</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Usager</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Établissement</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Chambre</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Dates</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Prescripteur</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Prix</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Statut</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-700 text-sm">Processus</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredReservations.map((reservation) => {
                   const processusReservation = getProcessusForReservation(reservation.id);
                   return (
-                    <tr key={reservation.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-4 px-4">
+                    <tr
+                      key={reservation.id}
+                      className="border-b border-gray-100 hover:bg-blue-50 cursor-pointer transition-colors"
+                      onClick={() => onReservationSelect(reservation)}
+                      title="Voir les détails"
+                    >
+                      <td className="py-2 px-3">
                         <div className="flex items-center">
-                          <User className="h-4 w-4 mr-2 text-gray-400" />
-                          <div className="font-medium text-gray-900">
+                          <User className="h-3.5 w-3.5 mr-2 text-gray-400 shrink-0" />
+                          <div className="font-medium text-gray-900 text-sm">
                             {reservation.usager || 'Usager non spécifié'}
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-2 px-3">
                         <div className="flex items-center">
-                          <Building2 className="h-4 w-4 mr-2 text-gray-400" />
-                          <span className="text-gray-700">
+                          <Building2 className="h-3.5 w-3.5 mr-2 text-gray-400 shrink-0" />
+                          <span className="text-gray-700 text-sm">
                             {reservation.hotel || 'Hôtel non spécifié'}
                           </span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
-                        <span className="text-gray-700">
+                      <td className="py-2 px-3">
+                        <span className="text-gray-700 text-sm">
                           {reservation.chambre || 'Non spécifiée'}
                         </span>
                       </td>
-                      <td className="py-4 px-4">
-                        <div className="text-sm">
+                      <td className="py-2 px-3">
+                        <div className="text-xs">
                           <div className="text-gray-900">
                             {new Date(reservation.dateArrivee).toLocaleDateString('fr-FR')}
                           </div>
                           <div className="text-gray-500">
                             {new Date(reservation.dateDepart).toLocaleDateString('fr-FR')}
                           </div>
-                          <div className="text-xs text-gray-400">
-                            {reservation.duree} jour(s)
+                          <div className="text-gray-400">
+                            {reservation.duree} j.
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
-                        <span className="text-gray-700">{reservation.prescripteur || 'Non spécifié'}</span>
+                      <td className="py-2 px-3">
+                        <span className="text-gray-700 text-sm">{reservation.prescripteur || 'Non spécifié'}</span>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-2 px-3">
                         <div className="flex items-center">
-                          <Euro className="h-4 w-4 mr-1 text-gray-400" />
-                          <span className="font-medium text-gray-900">{reservation.prix}€</span>
+                          <Euro className="h-3.5 w-3.5 mr-1 text-gray-400" />
+                          <span className="font-medium text-gray-900 text-sm">{reservation.prix}€</span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
-                        <Badge className={getStatusColor(reservation.statut)}>
+                      <td className="py-2 px-3">
+                        <Badge className={`${getStatusColor(reservation.statut)} text-xs`}>
                           {reservation.statut}
                         </Badge>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-2 px-3">
                         {processusReservation ? (
-                          <div className="flex items-center space-x-2">
-                            <Badge className={getProcessusStatusColor(processusReservation.statut)}>
+                          <div className="flex items-center space-x-1">
+                            <Badge className={`${getProcessusStatusColor(processusReservation.statut)} text-xs`}>
                               {getProcessusStatusText(processusReservation.statut)}
                             </Badge>
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleViewProcessus(processusReservation)}
-                              className="h-6 w-6 p-0"
+                              onClick={(e) => { e.stopPropagation(); handleViewProcessus(processusReservation); }}
+                              className="h-5 w-5 p-0"
                             >
                               <Eye className="h-3 w-3" />
                             </Button>
                           </div>
                         ) : (
-                          <span className="text-gray-400 text-sm">Aucun</span>
+                          <span className="text-gray-400 text-xs">Aucun</span>
                         )}
-                      </td>
-                      <td className="py-4 px-4">
-                        <div className="flex items-center space-x-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onReservationSelect(reservation)}
-                            className="h-8 w-8 p-0"
-                            title="Voir les détails"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenPDFModal(reservation)}
-                            className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700"
-                            title="Générer un document"
-                          >
-                            <FileDown className="h-4 w-4" />
-                          </Button>
-                          
-                          {reservation.statut === 'pending' && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleConfirmReservation(reservation)}
-                              className="h-8 w-8 p-0 text-green-600 hover:text-green-700"
-                              title="Confirmer"
-                            >
-                              <CheckCircle className="h-4 w-4" />
-                            </Button>
-                          )}
-                          
-                          {onProlongReservation && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleProlongReservation(reservation)}
-                              className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700"
-                              title="Prolonger"
-                            >
-                              <ArrowRight className="h-4 w-4" />
-                            </Button>
-                          )}
-                          
-                          {onEndCare && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEndCareReservation(reservation)}
-                              className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700"
-                              title="Fin de prise en charge"
-                            >
-                              <FileText className="h-4 w-4" />
-                            </Button>
-                          )}
-                          
-                          {onChangeRoom && (reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => onChangeRoom(reservation)}
-                              className="h-8 w-8 p-0 text-purple-600 hover:text-purple-700"
-                              title="Changer de chambre"
-                            >
-                              <ArrowLeftRight className="h-4 w-4" />
-                            </Button>
-                          )}
-
-                          {onCancelReservation && (reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => onCancelReservation(reservation)}
-                              className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
-                              title="Annuler la réservation"
-                            >
-                              <XCircle className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
                       </td>
                     </tr>
                   );
@@ -631,19 +515,6 @@ export default function ReservationsTable({ reservations, processus, hotels = []
         </div>
       )}
 
-      {/* Modal de génération de documents PDF */}
-      {isPDFModalOpen && pdfReservation && (
-        <ReservationPDFModal
-          isOpen={isPDFModalOpen}
-          onClose={() => {
-            setIsPDFModalOpen(false);
-            setPdfReservation(null);
-          }}
-          reservation={pdfReservation}
-          hotel={hotels.find(h => h.nom === pdfReservation.hotel)}
-          templates={templates}
-        />
-      )}
     </div>
   );
 }

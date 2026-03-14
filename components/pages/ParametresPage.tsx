@@ -49,15 +49,15 @@ export default function ParametresPage({
   const [activeTab, setActiveTab] = useState('general');
   const { hasPermission } = useAuthContext();
 
-  // Filter tabs based on permissions
+  // Filter tabs based on granular permissions
   const allTabs = [
-    { id: 'general', label: 'Général', icon: <Settings className="h-4 w-4" />, module: 'parametres' },
-    { id: 'utilisateurs', label: 'Utilisateurs', icon: <Users className="h-4 w-4" />, module: 'utilisateurs' },
-    { id: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" />, module: 'documents' },
-    { id: 'historique', label: 'Historique', icon: <History className="h-4 w-4" />, module: 'parametres' },
+    { id: 'general', label: 'Général', icon: <Settings className="h-4 w-4" />, permKey: 'parametres.voir' },
+    { id: 'utilisateurs', label: 'Utilisateurs', icon: <Users className="h-4 w-4" />, permKey: 'utilisateurs.voir' },
+    { id: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" />, permKey: 'documents.voir' },
+    { id: 'historique', label: 'Historique', icon: <History className="h-4 w-4" />, permKey: 'parametres.historique' },
   ];
 
-  const visibleTabs = allTabs.filter(tab => hasPermission(tab.module, 'view'));
+  const visibleTabs = allTabs.filter(tab => hasPermission(tab.permKey));
 
   const renderContent = () => {
     switch (activeTab) {

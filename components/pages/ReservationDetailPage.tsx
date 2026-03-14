@@ -35,8 +35,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Reservation, Hotel, OperateurSocial, DocumentTemplate, ProcessusReservation } from '../../types';
 import { ProlongationModal, EndCareModal } from '../modals/Modals';
-import ReservationPDFModal from '../modals/ReservationPDFModal';
 import { PDFGenerator } from '../../utils/pdfGenerator';
+import { ReservationToPDFMapper, ReservationData } from '../../utils/reservationToPDF';
+import { useReservationDocuments } from '../../hooks/useReservationDocuments';
+import { useReservationProlongations } from '../../hooks/useReservationProlongations';
+import { supabase } from '../../lib/supabase';
 
 interface ReservationDetailPageProps {
   reservation: Reservation;
@@ -67,7 +70,8 @@ export default function ReservationDetailPage({
   const [isProlongationModalOpen, setIsProlongationModalOpen] = useState(false);
   const [isEndCareModalOpen, setIsEndCareModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
-  const [isPDFModalOpen, setIsPDFModalOpen] = useState(false);
+  const { documents: generatedDocs, hasDocument, recordGeneratedDocument, refreshDocuments } = useReservationDocuments(reservation.id);
+  const { prolongations, loading: prolongationsLoading } = useReservationProlongations(reservation.id);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -99,10 +103,82 @@ export default function ReservationDetailPage({
     }
   };
 
-  const handleProlongationSubmit = (prolongationData: any) => {
-    console.log('Prolongation soumise:', prolongationData);
-    // Ici vous pouvez ajouter la logique pour mettre à jour la réservation
-    setIsProlongationModalOpen(false);
+  const handleProlongationSubmit = async (prolongationData: any) => {
+    try {
+      const { createProlongation } = await import('../../hooks/useReservationProlongations').then(() => {
+        // Use supabase directly for the creation since we can't use hooks outside component
+        return {
+          createProlongation: async () => {
+            const { data: currentRes } = await supabase
+              .from('reservations')
+              .select('date_depart, date_arrivee, chambre_id, duree, total_amount, prix')
+              .eq('id', reservation.id)
+              .single();
+
+            if (!currentRes) throw new Error('Réservation introuvable');
+
+            const dateDebut = currentRes.date_depart;
+            const dateFin = prolongationData.nouvelleDateDepart;
+            const nuits = Math.ceil((new Date(dateFin).getTime() - new Date(dateDebut).getTime()) / (1000 * 60 * 60 * 24));
+            const prixNuit = prolongationData.changementChambre ? (prolongationData.prixParNuit || reservation.prix) : reservation.prix;
+            const total = nuits * prixNuit;
+
+            // 1. Insérer la prolongation
+            await supabase.from('reservation_prolongations').insert({
+              reservation_id: reservation.id,
+              date_debut: dateDebut,
+              date_fin: dateFin,
+              nuits,
+              chambre_id: prolongationData.nouvelleChambreId || reservation.chambre_id,
+              chambre_numero: prolongationData.nouvelleChambreNumero || reservation.chambre,
+              changement_chambre: prolongationData.changementChambre || false,
+              ancienne_chambre_id: reservation.chambre_id,
+              ancienne_chambre_numero: reservation.chambre,
+              prix_nuit: prixNuit,
+              total,
+              motif: prolongationData.motifProlongation,
+            });
+
+            // 2. Mettre à jour la réservation
+            const newDuree = Math.ceil((new Date(dateFin).getTime() - new Date(currentRes.date_arrivee).getTime()) / (1000 * 60 * 60 * 24));
+            const updateData: Record<string, any> = {
+              date_depart: dateFin,
+              duree: newDuree,
+              total_amount: (currentRes.total_amount || currentRes.prix * currentRes.duree) + total,
+            };
+            if (prolongationData.changementChambre && prolongationData.nouvelleChambreId) {
+              updateData.chambre_id = prolongationData.nouvelleChambreId;
+              updateData.room_rate = prixNuit;
+              updateData.prix = prixNuit;
+            }
+            await supabase.from('reservations').update(updateData).eq('id', reservation.id);
+          }
+        };
+      });
+
+      await createProlongation();
+      setIsProlongationModalOpen(false);
+
+      // Recharger la page pour refléter les changements
+      if (onUpdateReservation) {
+        const { data: updated } = await supabase
+          .from('reservations')
+          .select('*')
+          .eq('id', reservation.id)
+          .single();
+        if (updated) {
+          onUpdateReservation({
+            ...reservation,
+            dateDepart: updated.date_depart,
+            duree: updated.duree,
+            chambre: updated.chambre_id ? reservation.chambre : reservation.chambre,
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Erreur prolongation:', error);
+      alert('Erreur lors de la prolongation. Veuillez réessayer.');
+    }
   };
 
   const handleEndCareSubmit = (endCareData: any) => {
@@ -118,244 +194,157 @@ export default function ReservationDetailPage({
     alert('Fonctionnalité de modification en cours de développement');
   };
 
-  const handleConfirmReservation = async (reservation: Reservation) => {
+  // Récupère les données enrichies depuis Supabase pour le mapping PDF
+  const buildEnrichedData = async (): Promise<ReservationData> => {
+    let usagerData = undefined;
+    let individusData = undefined;
+    let chambreData = undefined;
+
+    // Récupérer les détails de l'usager
+    if (reservation.usager_id) {
+      const { data: usager } = await supabase
+        .from('usagers')
+        .select('id, nom, prenom, date_naissance, lieu_naissance, nationalite, telephone, email')
+        .eq('id', reservation.usager_id)
+        .single();
+      if (usager) {
+        usagerData = {
+          id: usager.id,
+          nom: usager.nom,
+          prenom: usager.prenom,
+          dateNaissance: usager.date_naissance,
+          lieuNaissance: usager.lieu_naissance,
+          nationalite: usager.nationalite,
+          telephone: usager.telephone,
+          email: usager.email,
+        };
+        // Récupérer les individus liés
+        const { data: individus } = await supabase
+          .from('individus')
+          .select('nom, prenom, relation, is_chef_famille')
+          .eq('usager_id', reservation.usager_id);
+        if (individus) {
+          individusData = individus.map((i: any) => ({
+            nom: i.nom,
+            prenom: i.prenom,
+            relation: i.relation,
+            isChefFamille: i.is_chef_famille || false,
+          }));
+        }
+      }
+    }
+
+    // Récupérer les détails de la chambre
+    if (reservation.chambre_id) {
+      const { data: room } = await supabase
+        .from('rooms')
+        .select('numero, type, prix_nuit, category_id')
+        .eq('id', reservation.chambre_id)
+        .single();
+      if (room) {
+        chambreData = {
+          numero: room.numero || reservation.chambre,
+          type: room.type || 'Standard',
+          prix: room.prix_nuit || reservation.prix,
+        };
+      }
+    }
+    if (!chambreData) {
+      chambreData = { numero: reservation.chambre, type: 'Standard', prix: reservation.prix };
+    }
+
+    return {
+      reservation,
+      hotel: hotel || undefined,
+      operateur: operateur || undefined,
+      chambre: chambreData,
+      usagerData,
+      individusData,
+    };
+  };
+
+  // Génère un PDF avec le mapper centralisé et enregistre en DB
+  const generateDocument = async (
+    templateType: string,
+    filenamePrefix: string,
+    docName: string,
+  ) => {
+    const template = templates.find(t => t.type === templateType);
+    if (!template) {
+      alert(`Template "${templateType}" non trouvé`);
+      return;
+    }
+
+    const enrichedData = await buildEnrichedData();
+    const variables = ReservationToPDFMapper.mapReservationToVariables(enrichedData, template);
+
+    // Ajouter des alias courants pour compatibilité avec les templates
+    if (!variables['siret'] && variables['siret_etablissement']) {
+      variables['siret'] = variables['siret_etablissement'];
+    }
+    if (!variables['total_ttc'] && variables['total']) {
+      variables['total_ttc'] = variables['total'];
+    }
+    if (!variables['numero_chambre'] && reservation.chambre) {
+      variables['numero_chambre'] = reservation.chambre;
+    }
+
+    await PDFGenerator.downloadPDF({
+      template,
+      variables,
+      filename: `${filenamePrefix}_${reservation.id}_${reservation.usager}.pdf`,
+    });
+
+    await recordGeneratedDocument({
+      templateId: template.id,
+      nom: docName,
+      type: templateType,
+      variables,
+    });
+  };
+
+  const handleConfirmReservation = async (res: Reservation) => {
     try {
-      console.log('Confirmation de la réservation:', reservation);
-      
-      // Trouver le template de confirmation
-      const confirmationTemplate = templates.find(t => t.type === 'bon_reservation');
-      if (!confirmationTemplate) {
-        alert('Template de confirmation non trouvé');
-        return;
-      }
-
-      // Préparer les variables pour le PDF
-      const variables = {
-        nom_usager: reservation.usager,
-        nom_hotel: reservation.hotel,
-        date_arrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        date_depart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        nombre_nuits: reservation.duree.toString(),
-        nombre_personnes: '1',
-        montant_total: reservation.prix.toString(),
-        prescripteur: reservation.prescripteur,
-        statut: 'CONFIRMEE',
-        numero_dossier: reservation.id.toString(),
-        telephone: '',
-        email: '',
-        adresse: '',
-        ville: '',
-        code_postal: '',
-        handicap: '',
-        accompagnement: 'Non',
-        notes: '',
-        date_creation: new Date().toLocaleDateString('fr-FR'),
-        signature: '',
-        conditions: 'Conditions standard'
-      };
-
-      // Générer et télécharger le PDF
-      await PDFGenerator.downloadPDF({
-        template: confirmationTemplate,
-        variables,
-        filename: `confirmation_reservation_${reservation.id}.pdf`
-      });
-
-      // Mettre à jour le statut de la réservation
+      await generateDocument('bon_reservation', 'confirmation', `Bon de confirmation #${res.id}`);
       if (onUpdateReservation) {
-        onUpdateReservation({ ...reservation, statut: 'CONFIRMEE' });
+        onUpdateReservation({ ...res, statut: 'CONFIRMEE' });
       }
-
-      alert('Réservation confirmée et bon de confirmation généré !');
-
     } catch (error) {
-      console.error('Erreur lors de la confirmation:', error);
+      console.error('Erreur confirmation:', error);
       alert('Erreur lors de la génération du PDF');
     }
   };
 
   const handleDownloadReservation = async () => {
     try {
-      console.log('Génération du bon de réservation pour:', reservation);
-      
-      // Trouver le template de réservation
-      const reservationTemplate = templates.find(t => t.type === 'bon_reservation');
-      if (!reservationTemplate) {
-        alert('Template de réservation non trouvé');
-        return;
-      }
-
-      // Préparer les variables pour le PDF
-      const variables = {
-        nom_usager: reservation.usager,
-        nom_hotel: reservation.hotel,
-        date_arrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        date_depart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        nombre_nuits: reservation.duree.toString(),
-        nombre_personnes: '1', // Valeur par défaut
-        montant_total: reservation.prix.toString(),
-        prescripteur: reservation.prescripteur,
-        statut: reservation.statut,
-        numero_dossier: reservation.id.toString(),
-        telephone: '', // Non disponible dans le type Reservation
-        email: '', // Non disponible dans le type Reservation
-        adresse: '', // Non disponible dans le type Reservation
-        ville: '', // Non disponible dans le type Reservation
-        code_postal: '', // Non disponible dans le type Reservation
-        handicap: '', // Non disponible dans le type Reservation
-        accompagnement: 'Non', // Valeur par défaut
-        nombre_accompagnants: '0', // Valeur par défaut
-        notes: '', // Non disponible dans le type Reservation
-        date_generation: new Date().toLocaleDateString('fr-FR')
-      };
-
-      await PDFGenerator.downloadPDF({
-        template: reservationTemplate,
-        variables,
-        filename: `reservation_${reservation.id}_${reservation.usager}.pdf`
-      });
-
-      console.log('PDF généré avec succès');
+      await generateDocument('bon_reservation', 'bon_reservation', `Bon de réservation #${reservation.id}`);
     } catch (error) {
-      console.error('Erreur lors de la génération du PDF:', error);
+      console.error('Erreur bon de réservation:', error);
       alert('Erreur lors de la génération du PDF. Veuillez réessayer.');
     }
   };
 
   const handleDownloadProlongation = async () => {
     try {
-      console.log('Génération du bon de prolongation pour:', reservation);
-      
-      // Trouver le template de prolongation
-      const prolongationTemplate = templates.find(t => t.type === 'prolongation_reservation');
-      if (!prolongationTemplate) {
-        alert('Template de prolongation non trouvé');
-        return;
-      }
-
-      // Préparer les variables pour le PDF
-      const variables = {
-        nom_usager: reservation.usager,
-        nom_hotel: reservation.hotel,
-        date_arrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        date_depart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        nombre_nuits: reservation.duree.toString(),
-        prescripteur: reservation.prescripteur,
-        statut: reservation.statut,
-        numero_dossier: reservation.id.toString(),
-        date_generation: new Date().toLocaleDateString('fr-FR')
-      };
-
-      await PDFGenerator.downloadPDF({
-        template: prolongationTemplate,
-        variables,
-        filename: `prolongation_${reservation.id}_${reservation.usager}.pdf`
-      });
-
-      console.log('PDF de prolongation généré avec succès');
+      await generateDocument('prolongation_reservation', 'prolongation', `Bon de prolongation #${reservation.id}`);
     } catch (error) {
-      console.error('Erreur lors de la génération du PDF de prolongation:', error);
+      console.error('Erreur prolongation:', error);
       alert('Erreur lors de la génération du PDF. Veuillez réessayer.');
     }
   };
 
   const handleDownloadEndCare = async () => {
     try {
-      console.log('Génération du bon de fin de prise en charge pour:', reservation);
-      
-      // Trouver le template de fin de prise en charge
-      const endCareTemplate = templates.find(t => t.type === 'fin_prise_charge');
-      if (!endCareTemplate) {
-        alert('Template de fin de prise en charge non trouvé');
-        return;
-      }
-
-      // Préparer les variables pour le PDF
-      const variables = {
-        nom_usager: reservation.usager,
-        nom_hotel: reservation.hotel,
-        date_arrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        date_depart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        nombre_nuits: reservation.duree.toString(),
-        prescripteur: reservation.prescripteur,
-        statut: reservation.statut,
-        numero_dossier: reservation.id.toString(),
-        date_generation: new Date().toLocaleDateString('fr-FR')
-      };
-
-      await PDFGenerator.downloadPDF({
-        template: endCareTemplate,
-        variables,
-        filename: `fin_prise_charge_${reservation.id}_${reservation.usager}.pdf`
-      });
-
-      console.log('PDF de fin de prise en charge généré avec succès');
+      await generateDocument('fin_prise_charge', 'fin_prise_charge', `Bon de fin de prise en charge #${reservation.id}`);
     } catch (error) {
-      console.error('Erreur lors de la génération du PDF de fin de prise en charge:', error);
+      console.error('Erreur fin de prise en charge:', error);
       alert('Erreur lors de la génération du PDF. Veuillez réessayer.');
     }
   };
 
   const handleGenerateInvoice = async () => {
     try {
-      console.log('Génération de la facture pour:', reservation);
-      
-      // Trouver le template de facture
-      const invoiceTemplate = templates.find(t => t.type === 'facture');
-      if (!invoiceTemplate) {
-        alert('Template de facture non trouvé');
-        return;
-      }
-
-      // Générer un numéro de facture unique
-      const invoiceNumber = `FAC-${new Date().getFullYear()}-${String(reservation.id).padStart(4, '0')}`;
-      
-      // Calculer les montants
-      const montantHT = reservation.prix * reservation.duree;
-      const tva = montantHT * 0.20; // 20% de TVA
-      const montantTTC = montantHT + tva;
-
-      // Préparer les variables pour le PDF
-      const variables = {
-        numero_facture: invoiceNumber,
-        date_facture: new Date().toLocaleDateString('fr-FR'),
-        date_echeance: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'), // +30 jours
-        nom_client: reservation.usager,
-        adresse_client: hotel?.adresse || '',
-        ville_client: hotel?.ville || '',
-        code_postal_client: hotel?.codePostal || '',
-        telephone_client: hotel?.telephone || '',
-        email_client: hotel?.email || '',
-        nom_hotel: reservation.hotel,
-        chambre: reservation.chambre,
-        date_arrivee: new Date(reservation.dateArrivee).toLocaleDateString('fr-FR'),
-        date_depart: new Date(reservation.dateDepart).toLocaleDateString('fr-FR'),
-        nombre_nuits: reservation.duree.toString(),
-        prix_unitaire: reservation.prix.toString(),
-        montant_ht: montantHT.toString(),
-        taux_tva: '20',
-        montant_tva: tva.toFixed(2),
-        montant_ttc: montantTTC.toFixed(2),
-        prescripteur: reservation.prescripteur,
-        numero_dossier: reservation.id.toString(),
-        conditions_paiement: 'Paiement à 30 jours',
-        mode_paiement: 'Virement bancaire',
-        iban: 'FR76 1234 5678 9012 3456 7890 123',
-        bic: 'BNPAFRPP123',
-        reference: `REF-${reservation.id}`,
-        notes: `Facture générée automatiquement pour la réservation #${reservation.id}`,
-        date_generation: new Date().toLocaleDateString('fr-FR')
-      };
-
-      // Générer et télécharger le PDF de facture
-      await PDFGenerator.downloadPDF({
-        template: invoiceTemplate,
-        variables,
-        filename: `facture_${reservation.id}_${reservation.usager}.pdf`
-      });
-
-      console.log('Facture générée avec succès');
-      alert('Facture générée et téléchargée avec succès !');
+      await generateDocument('facture', 'facture', `Facture #${reservation.id}`);
     } catch (error) {
       console.error('Erreur lors de la génération de la facture:', error);
       alert('Erreur lors de la génération de la facture. Veuillez réessayer.');
@@ -392,82 +381,67 @@ export default function ReservationDetailPage({
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between py-6">
-            <div className="flex items-center space-x-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-start justify-between gap-6">
+
+            {/* Gauche : navigation + titre + statut */}
+            <div className="flex items-start gap-3 min-w-0">
               <Button
                 variant="ghost"
+                size="sm"
                 onClick={() => router.back()}
-                className="flex items-center space-x-2"
+                className="flex items-center gap-1.5 mt-1 shrink-0 text-gray-500"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Retour</span>
+                Retour
               </Button>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Réservation #{reservation.id}
-                </h1>
-                <p className="text-sm text-gray-500">
-                  {reservation.usager} - {reservation.hotel}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                  <h1 className="text-xl font-bold text-gray-900">
+                    Réservation #{reservation.id}
+                  </h1>
+                  <Badge className={`flex items-center gap-1 text-xs ${getStatusColor(reservation.statut)}`}>
+                    {getStatusIcon(reservation.statut)}
+                    <span>{reservation.statut}</span>
+                  </Badge>
+                </div>
+                <p className="text-sm text-gray-500 truncate">
+                  {reservation.usager} · {reservation.hotel}
                 </p>
               </div>
             </div>
-            
-            <div className="flex items-center space-x-3 flex-wrap gap-y-2">
-              <Badge className={`flex items-center space-x-1 ${getStatusColor(reservation.statut)}`}>
-                {getStatusIcon(reservation.statut)}
-                <span>{reservation.statut}</span>
-              </Badge>
 
+            {/* Droite : actions de gestion */}
+            <div className="flex items-center gap-2 shrink-0">
               <Button
-                onClick={() => setIsPDFModalOpen(true)}
+                onClick={handleEditReservation}
                 variant="outline"
-                className="text-orange-600 border-orange-300 hover:bg-orange-50"
-                title="Générer un document"
+                size="sm"
+                className="text-gray-700"
               >
-                <FileDown className="w-4 h-4 mr-2" />
-                Document
+                <Edit className="w-3.5 h-3.5 mr-1.5" />
+                Modifier
               </Button>
 
               {reservation.statut === 'pending' && onConfirmReservation && (
                 <Button
                   onClick={() => onConfirmReservation(reservation)}
+                  size="sm"
                   className="bg-green-600 hover:bg-green-700 text-white"
-                  title="Confirmer la réservation"
                 >
-                  <CheckCircle className="w-4 h-4 mr-2" />
+                  <CheckCircle className="w-3.5 h-3.5 mr-1.5" />
                   Confirmer
                 </Button>
-              )}
-
-              {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && (
-                <>
-                  <Button
-                    onClick={() => setIsProlongationModalOpen(true)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white"
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    Prolonger
-                  </Button>
-                  <Button
-                    onClick={() => setIsEndCareModalOpen(true)}
-                    variant="outline"
-                    className="text-orange-600 border-orange-300 hover:bg-orange-50"
-                  >
-                    <FileText className="w-4 h-4 mr-2" />
-                    Fin de prise en charge
-                  </Button>
-                </>
               )}
 
               {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && onChangeRoom && (
                 <Button
                   onClick={() => onChangeRoom(reservation)}
                   variant="outline"
-                  className="text-purple-600 border-purple-300 hover:bg-purple-50"
-                  title="Changer de chambre"
+                  size="sm"
+                  className="text-purple-600 border-purple-200 hover:bg-purple-50"
                 >
-                  <ArrowLeftRight className="w-4 h-4 mr-2" />
+                  <ArrowLeftRight className="w-3.5 h-3.5 mr-1.5" />
                   Changer chambre
                 </Button>
               )}
@@ -476,29 +450,13 @@ export default function ReservationDetailPage({
                 <Button
                   onClick={() => onCancelReservation(reservation)}
                   variant="outline"
-                  className="text-red-600 border-red-300 hover:bg-red-50"
-                  title="Annuler la réservation"
+                  size="sm"
+                  className="text-red-600 border-red-200 hover:bg-red-50"
                 >
-                  <XCircle className="w-4 h-4 mr-2" />
+                  <XCircle className="w-3.5 h-3.5 mr-1.5" />
                   Annuler
                 </Button>
               )}
-
-              <Button
-                onClick={handleEditReservation}
-                variant="outline"
-              >
-                <Edit className="w-4 h-4 mr-2" />
-                Modifier
-              </Button>
-
-              <Button
-                onClick={handleGenerateInvoice}
-                className="bg-green-600 hover:bg-green-700 text-white"
-              >
-                <Receipt className="w-4 h-4 mr-2" />
-                Générer facture
-              </Button>
             </div>
           </div>
         </div>
@@ -509,414 +467,121 @@ export default function ReservationDetailPage({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Colonne principale */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Informations de la réservation */}
+            {/* Réservation — vue compacte */}
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Calendar className="w-5 h-5" />
-                  <span>Détails de la réservation</span>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Calendar className="w-4 h-4" />
+                  Détails de la réservation
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center space-x-3">
-                      <User className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Usager</p>
-                        <p className="text-lg font-semibold">{reservation.usager}</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center space-x-3">
-                      <Building2 className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Hôtel</p>
-                        <p className="text-lg font-semibold">{reservation.hotel}</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center space-x-3">
-                      <Bed className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Chambre</p>
-                        <p className="text-lg font-semibold">{reservation.chambre}</p>
-                      </div>
-                    </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-sm">
+                  <div>
+                    <p className="text-gray-500 text-xs">Usager</p>
+                    <p className="font-semibold">{reservation.usager}</p>
                   </div>
-                  
-                  <div className="space-y-4">
-                    <div className="flex items-center space-x-3">
-                      <Calendar className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Période</p>
-                        <p className="text-lg font-semibold">
-                          {reservation.dateArrivee} - {reservation.dateDepart}
-                        </p>
-                        <p className="text-sm text-gray-500">{reservation.duree} nuits</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center space-x-3">
-                      <Euro className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Prix</p>
-                        <p className="text-lg font-semibold">{reservation.prix}€ / nuit</p>
-                        <p className="text-sm text-gray-500">Total: {reservation.prix * reservation.duree}€</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center space-x-3">
-                      <Users className="w-5 h-5 text-gray-400" />
-                      <div>
-                        <p className="text-sm font-medium text-gray-500">Prescripteur</p>
-                        <p className="text-lg font-semibold">{reservation.prescripteur}</p>
-                      </div>
-                    </div>
+                  <div>
+                    <p className="text-gray-500 text-xs">Établissement</p>
+                    <p className="font-semibold">{reservation.hotel}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500 text-xs">Chambre</p>
+                    <p className="font-semibold">{reservation.chambre}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500 text-xs">Période</p>
+                    <p className="font-semibold">
+                      {new Date(reservation.dateArrivee).toLocaleDateString('fr-FR')} → {new Date(reservation.dateDepart).toLocaleDateString('fr-FR')}
+                    </p>
+                    <p className="text-xs text-gray-400">{reservation.duree} nuit(s)</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500 text-xs">Prix</p>
+                    <p className="font-semibold">{reservation.prix}€ / nuit</p>
+                    <p className="text-xs text-gray-400">Total : {reservation.prix * reservation.duree}€</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500 text-xs">Prescripteur</p>
+                    <p className="font-semibold">{reservation.prescripteur}</p>
                   </div>
                 </div>
+
+                {/* Hôtel + Prescripteur — inline compact */}
+                {(hotel || operateur) && (
+                  <div className="border-t mt-4 pt-3 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    {hotel && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">Établissement</p>
+                        <div className="space-y-0.5 text-sm">
+                          <p className="font-semibold">{hotel.nom}</p>
+                          <p className="text-gray-600">{hotel.adresse}, {hotel.codePostal} {hotel.ville}</p>
+                          <p className="text-gray-600">{hotel.telephone} · {hotel.email}</p>
+                          {hotel.gestionnaire && <p className="text-gray-500 text-xs">Gestionnaire : {hotel.gestionnaire}</p>}
+                        </div>
+                      </div>
+                    )}
+                    {operateur && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1.5">Prescripteur</p>
+                        <div className="space-y-0.5 text-sm">
+                          <p className="font-semibold">{operateur.prenom} {operateur.nom} — {operateur.organisation}</p>
+                          <p className="text-gray-600">{operateur.telephone} · {operateur.email}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
-            {/* Informations de l'hôtel */}
-            {hotel && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Building2 className="w-5 h-5" />
-                    <span>Informations de l'hôtel</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div className="flex items-center space-x-3">
-                        <Building2 className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Nom</p>
-                          <p className="font-semibold">{hotel.nom}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-3">
-                        <MapPin className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Adresse</p>
-                          <p className="font-semibold">{hotel.adresse}</p>
-                          <p className="text-sm text-gray-500">{hotel.codePostal} {hotel.ville}</p>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="space-y-4">
-                      <div className="flex items-center space-x-3">
-                        <Phone className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Téléphone</p>
-                          <p className="font-semibold">{hotel.telephone}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-3">
-                        <Mail className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Email</p>
-                          <p className="font-semibold">{hotel.email}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-3">
-                        <User className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Gestionnaire</p>
-                          <p className="font-semibold">{hotel.gestionnaire}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Informations du prescripteur */}
-            {operateur && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <User className="w-5 h-5" />
-                    <span>Informations du prescripteur</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
-                      <div className="flex items-center space-x-3">
-                        <User className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Nom</p>
-                          <p className="font-semibold">{operateur.prenom} {operateur.nom}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-3">
-                        <Building2 className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Organisation</p>
-                          <p className="font-semibold">{operateur.organisation}</p>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="space-y-4">
-                      <div className="flex items-center space-x-3">
-                        <Phone className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Téléphone</p>
-                          <p className="font-semibold">{operateur.telephone}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-3">
-                        <Mail className="w-5 h-5 text-gray-400" />
-                        <div>
-                          <p className="text-sm font-medium text-gray-500">Email</p>
-                          <p className="font-semibold">{operateur.email}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Processus de réservation */}
+            {/* Processus — compact */}
             {processus && (
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <FileCheck className="w-5 h-5" />
-                    <span>Processus de réservation</span>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center justify-between text-base">
+                    <div className="flex items-center gap-2">
+                      <FileCheck className="w-4 h-4" />
+                      Processus
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-gray-500">{getProgression(processus)}%</span>
+                      <div className="w-24 bg-gray-200 rounded-full h-1.5">
+                        <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${getProgression(processus)}%` }} />
+                      </div>
+                    </div>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-6">
-                    {/* Progression générale */}
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Étape actuelle</span>
-                        <Badge variant="outline">{getEtapeActuelle(processus)}</Badge>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">Progression</span>
-                        <span className="text-sm text-gray-500">{getProgression(processus)}%</span>
-                      </div>
-                      <div className="w-full bg-gray-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full" 
-                          style={{ width: `${getProgression(processus)}%` }}
-                        ></div>
-                      </div>
-                    </div>
-
-                    {/* Étapes du processus */}
-                    <div className="space-y-4">
-                      <h4 className="font-medium text-gray-900">Étapes du processus</h4>
-                      
-                      {/* Bon de confirmation */}
-                      <div className="border rounded-lg p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center space-x-3">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                              processus.etapes.bonHebergement.statut === 'valide' 
-                                ? 'bg-green-100 text-green-600' 
-                                : 'bg-gray-100 text-gray-400'
-                            }`}>
-                              {processus.etapes.bonHebergement.statut === 'valide' ? (
-                                <CheckCircle className="w-4 h-4" />
-                              ) : (
-                                <FileText className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div>
-                              <h5 className="font-medium">Bon de confirmation</h5>
-                              <p className="text-sm text-gray-500">Confirmation de la réservation</p>
-                            </div>
-                          </div>
-                          <Badge className={
-                            processus.etapes.bonHebergement.statut === 'valide' ? 'bg-green-100 text-green-800' :
-                            processus.etapes.bonHebergement.statut === 'refuse' ? 'bg-red-100 text-red-800' :
-                            processus.etapes.bonHebergement.statut === 'expire' ? 'bg-orange-100 text-orange-800' :
-                            'bg-gray-100 text-gray-800'
-                          }>
-                            {processus.etapes.bonHebergement.statut.replace('_', ' ')}
+                  <div className="space-y-2">
+                    {/* Étapes en lignes compactes */}
+                    {[
+                      { label: 'Bon de confirmation', statut: processus.etapes.bonHebergement.statut, num: processus.etapes.bonHebergement.numero, valid: 'valide' },
+                      { label: 'Bon de prolongation', statut: processus.etapes.bonCommande.statut, num: processus.etapes.bonCommande.numero, montant: processus.etapes.bonCommande.montant, valid: 'valide' },
+                      { label: 'Fin de prise en charge', statut: processus.etapes.facture.statut, num: processus.etapes.facture.numero, montant: processus.etapes.facture.montant, valid: 'payee' },
+                    ].map((etape, i) => (
+                      <div key={i} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-gray-50 text-sm">
+                        <div className="flex items-center gap-2">
+                          {etape.statut === etape.valid ? (
+                            <CheckCircle className="w-3.5 h-3.5 text-green-600" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 text-gray-400" />
+                          )}
+                          <span className="font-medium">{etape.label}</span>
+                          {etape.num && <span className="text-xs text-gray-400">{etape.num}</span>}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {etape.montant && <span className="text-xs text-gray-500">{etape.montant}€</span>}
+                          <Badge className={`text-xs ${
+                            etape.statut === etape.valid ? 'bg-green-100 text-green-800' :
+                            etape.statut === 'refuse' || etape.statut === 'impayee' ? 'bg-red-100 text-red-800' :
+                            'bg-gray-100 text-gray-600'
+                          }`}>
+                            {etape.statut}
                           </Badge>
                         </div>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
-                          <div>
-                            <span className="text-sm text-gray-500">Numéro:</span>
-                            <p className="font-medium">{processus.etapes.bonHebergement.numero || 'Non généré'}</p>
-                          </div>
-                          <div>
-                            <span className="text-sm text-gray-500">Date de création:</span>
-                            <p className="font-medium">{processus.etapes.bonHebergement.dateCreation || 'Non créé'}</p>
-                          </div>
-                        </div>
-                        
-                        <div className="flex space-x-2">
-                          <Button
-                            onClick={handleDownloadReservation}
-                            variant="outline"
-                            size="sm"
-                            className="flex-1"
-                          >
-                            <Download className="w-4 h-4 mr-2" />
-                            Télécharger
-                          </Button>
-                          {reservation.statut === 'EN_COURS' && (
-                            <Button
-                              onClick={() => handleConfirmReservation(reservation)}
-                              size="sm"
-                              className="flex-1 bg-green-600 hover:bg-green-700"
-                            >
-                              <CheckCircle className="w-4 h-4 mr-2" />
-                              Confirmer
-                            </Button>
-                          )}
-                        </div>
                       </div>
-
-                      {/* Bon de prolongation */}
-                      <div className="border rounded-lg p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center space-x-3">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                              processus.etapes.bonCommande.statut === 'valide' 
-                                ? 'bg-green-100 text-green-600' 
-                                : 'bg-gray-100 text-gray-400'
-                            }`}>
-                              {processus.etapes.bonCommande.statut === 'valide' ? (
-                                <CheckCircle className="w-4 h-4" />
-                              ) : (
-                                <FileText className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div>
-                              <h5 className="font-medium">Bon de prolongation</h5>
-                              <p className="text-sm text-gray-500">Prolongation du séjour</p>
-                            </div>
-                          </div>
-                          <Badge className={
-                            processus.etapes.bonCommande.statut === 'valide' ? 'bg-green-100 text-green-800' :
-                            processus.etapes.bonCommande.statut === 'refuse' ? 'bg-red-100 text-red-800' :
-                            processus.etapes.bonCommande.statut === 'expire' ? 'bg-orange-100 text-orange-800' :
-                            'bg-gray-100 text-gray-800'
-                          }>
-                            {processus.etapes.bonCommande.statut.replace('_', ' ')}
-                          </Badge>
-                        </div>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
-                          <div>
-                            <span className="text-sm text-gray-500">Numéro:</span>
-                            <p className="font-medium">{processus.etapes.bonCommande.numero || 'Non généré'}</p>
-                          </div>
-                          <div>
-                            <span className="text-sm text-gray-500">Montant:</span>
-                            <p className="font-medium">{processus.etapes.bonCommande.montant || 'Non défini'}€</p>
-                          </div>
-                        </div>
-                        
-                        <div className="flex space-x-2">
-                          <Button
-                            onClick={handleDownloadProlongation}
-                            variant="outline"
-                            size="sm"
-                            className="flex-1"
-                            disabled={reservation.statut !== 'CONFIRMEE'}
-                          >
-                            <Download className="w-4 h-4 mr-2" />
-                            Télécharger
-                          </Button>
-                          {reservation.statut === 'CONFIRMEE' && (
-                            <Button
-                              onClick={() => setIsProlongationModalOpen(true)}
-                              size="sm"
-                              className="flex-1 bg-blue-600 hover:bg-blue-700"
-                            >
-                              <Plus className="w-4 h-4 mr-2" />
-                              Prolonger
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Bon de fin de prise en charge */}
-                      <div className="border rounded-lg p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center space-x-3">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                              processus.etapes.facture.statut === 'payee' 
-                                ? 'bg-green-100 text-green-600' 
-                                : 'bg-gray-100 text-gray-400'
-                            }`}>
-                              {processus.etapes.facture.statut === 'payee' ? (
-                                <CheckCircle className="w-4 h-4" />
-                              ) : (
-                                <FileText className="w-4 h-4" />
-                              )}
-                            </div>
-                            <div>
-                              <h5 className="font-medium">Bon de fin de prise en charge</h5>
-                              <p className="text-sm text-gray-500">Clôture de la réservation</p>
-                            </div>
-                          </div>
-                          <Badge className={
-                            processus.etapes.facture.statut === 'payee' ? 'bg-green-100 text-green-800' :
-                            processus.etapes.facture.statut === 'impayee' ? 'bg-red-100 text-red-800' :
-                            processus.etapes.facture.statut === 'envoyee' ? 'bg-blue-100 text-blue-800' :
-                            processus.etapes.facture.statut === 'generee' ? 'bg-yellow-100 text-yellow-800' :
-                            'bg-gray-100 text-gray-800'
-                          }>
-                            {processus.etapes.facture.statut}
-                          </Badge>
-                        </div>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
-                          <div>
-                            <span className="text-sm text-gray-500">Numéro:</span>
-                            <p className="font-medium">{processus.etapes.facture.numero || 'Non généré'}</p>
-                          </div>
-                          <div>
-                            <span className="text-sm text-gray-500">Montant:</span>
-                            <p className="font-medium">{processus.etapes.facture.montant || 'Non défini'}€</p>
-                          </div>
-                        </div>
-                        
-                        <div className="flex space-x-2">
-                          <Button
-                            onClick={handleDownloadEndCare}
-                            variant="outline"
-                            size="sm"
-                            className="flex-1"
-                            disabled={reservation.statut !== 'CONFIRMEE'}
-                          >
-                            <Download className="w-4 h-4 mr-2" />
-                            Télécharger
-                          </Button>
-                          {reservation.statut === 'CONFIRMEE' && (
-                            <Button
-                              onClick={() => setIsEndCareModalOpen(true)}
-                              size="sm"
-                              className="flex-1 bg-red-600 hover:bg-red-700"
-                            >
-                              <X className="w-4 h-4 mr-2" />
-                              Fin de prise en charge
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
@@ -925,93 +590,122 @@ export default function ReservationDetailPage({
 
           {/* Sidebar */}
           <div className="space-y-6">
-            {/* Documents et actions rapides */}
+            {/* Bloc Actions & Documents */}
             <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Documents et actions</CardTitle>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <FileText className="w-4 h-4" />
+                  Actions & Documents
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {/* Actions selon le statut */}
-                {reservation.statut === 'EN_COURS' && (
+              <CardContent className="space-y-4">
+                {/* Boutons de génération */}
+                <div className="space-y-2">
                   <Button
-                    onClick={() => handleConfirmReservation(reservation)}
-                    className="w-full bg-green-600 hover:bg-green-700 text-white"
+                    onClick={handleDownloadReservation}
+                    size="sm"
+                    className="w-full justify-start bg-blue-600 hover:bg-blue-700 text-white"
                   >
-                    <CheckCircle className="w-4 h-4 mr-2" />
-                    Confirmer la réservation
+                    <FileDown className="w-4 h-4 mr-2" />
+                    Bon de réservation
                   </Button>
-                )}
-                
-                {reservation.statut === 'CONFIRMEE' && (
-                  <>
-                    <Button
-                      onClick={() => setIsProlongationModalOpen(true)}
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Prolonger le séjour
-                    </Button>
-                    <Button
-                      onClick={() => setIsEndCareModalOpen(true)}
-                      variant="outline"
-                      className="w-full text-red-600 border-red-600 hover:bg-red-50"
-                    >
-                      <X className="w-4 h-4 mr-2" />
-                      Fin de prise en charge
-                    </Button>
-                  </>
-                )}
-                
-                {/* Documents disponibles */}
-                <div className="border-t pt-3 mt-3">
-                  <h4 className="text-sm font-medium text-gray-700 mb-2">Documents</h4>
-                  <div className="space-y-2">
-                    <Button
-                      onClick={handleDownloadReservation}
-                      variant="outline"
-                      size="sm"
-                      className="w-full justify-start"
-                    >
-                      <Download className="w-4 h-4 mr-2" />
-                      Bon de réservation
-                    </Button>
-                    
-                    <Button
-                      onClick={handleGenerateInvoice}
-                      variant="outline"
-                      size="sm"
-                      className="w-full justify-start text-green-600 border-green-600 hover:bg-green-50"
-                    >
-                      <Receipt className="w-4 h-4 mr-2" />
-                      Générer facture
-                    </Button>
-                    
-                    {reservation.statut === 'CONFIRMEE' && (
-                      <>
-                        <Button
-                          onClick={handleDownloadProlongation}
-                          variant="outline"
-                          size="sm"
-                          className="w-full justify-start"
-                        >
-                          <Download className="w-4 h-4 mr-2" />
-                          Bon de prolongation
-                        </Button>
-                        <Button
-                          onClick={handleDownloadEndCare}
-                          variant="outline"
-                          size="sm"
-                          className="w-full justify-start"
-                        >
-                          <Download className="w-4 h-4 mr-2" />
-                          Bon de fin de prise en charge
-                        </Button>
-                      </>
-                    )}
-                  </div>
+
+                  {(reservation.statut === 'confirmed' || reservation.statut === 'pending' || reservation.statut === 'CONFIRMEE' || reservation.statut === 'EN_COURS') && (
+                    <>
+                      <Button
+                        onClick={() => setIsProlongationModalOpen(true)}
+                        size="sm"
+                        className="w-full justify-start bg-indigo-600 hover:bg-indigo-700 text-white"
+                      >
+                        <Plus className="w-4 h-4 mr-2" />
+                        Prolonger
+                      </Button>
+
+                      <Button
+                        onClick={() => setIsEndCareModalOpen(true)}
+                        size="sm"
+                        className="w-full justify-start bg-amber-600 hover:bg-amber-700 text-white"
+                      >
+                        <CalendarX className="w-4 h-4 mr-2" />
+                        Fin de prise en charge
+                      </Button>
+                    </>
+                  )}
+
+                  <Button
+                    onClick={handleGenerateInvoice}
+                    size="sm"
+                    className="w-full justify-start bg-green-600 hover:bg-green-700 text-white"
+                  >
+                    <Receipt className="w-4 h-4 mr-2" />
+                    Générer facture
+                  </Button>
                 </div>
+
+                {/* Documents déjà générés */}
+                {generatedDocs.length > 0 && (
+                  <div className="border-t pt-3">
+                    <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+                      Documents générés
+                    </h4>
+                    <div className="space-y-1.5">
+                      {generatedDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex items-center justify-between p-2 bg-gray-50 rounded text-sm"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileCheck className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                            <span className="truncate text-gray-700">{doc.nom}</span>
+                          </div>
+                          <span className="text-xs text-gray-400 shrink-0 ml-2">
+                            {new Date(doc.date_generation).toLocaleDateString('fr-FR')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {generatedDocs.length === 0 && (
+                  <p className="text-xs text-gray-400 text-center pt-2 border-t">
+                    Aucun document généré
+                  </p>
+                )}
               </CardContent>
             </Card>
+
+            {/* Historique prolongations */}
+            {prolongations.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Plus className="w-3.5 h-3.5" />
+                    Prolongations ({prolongations.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-1.5">
+                    {prolongations.map((p, i) => (
+                      <div key={p.id} className="flex items-center justify-between p-1.5 rounded bg-blue-50 text-xs">
+                        <div>
+                          <span className="font-medium">{new Date(p.date_debut).toLocaleDateString('fr-FR')} → {new Date(p.date_fin).toLocaleDateString('fr-FR')}</span>
+                          <span className="text-gray-500 ml-1">({p.nuits}n)</span>
+                          {p.changement_chambre && (
+                            <span className="text-purple-600 ml-1">→ {p.chambre_numero}</span>
+                          )}
+                        </div>
+                        <span className="font-semibold text-blue-700">{p.total}€</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between pt-1 border-t text-xs font-semibold">
+                      <span>Total prolongations</span>
+                      <span>{prolongations.reduce((s, p) => s + p.total, 0).toFixed(2)}€</span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Statistiques */}
             <Card>
@@ -1060,14 +754,6 @@ export default function ReservationDetailPage({
         templates={templates}
       />
 
-      <ReservationPDFModal
-        isOpen={isPDFModalOpen}
-        onClose={() => setIsPDFModalOpen(false)}
-        reservation={reservation}
-        hotel={hotel}
-        operateur={operateur}
-        templates={templates}
-      />
     </div>
   );
 } 

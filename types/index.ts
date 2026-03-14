@@ -198,6 +198,24 @@ export interface Reservation {
   operateur_id?: number;
 }
 
+export interface ReservationProlongation {
+  id: number;
+  reservation_id: number;
+  date_debut: string;
+  date_fin: string;
+  nuits: number;
+  chambre_id: number | null;
+  chambre_numero: string | null;
+  changement_chambre: boolean;
+  ancienne_chambre_id: number | null;
+  ancienne_chambre_numero: string | null;
+  prix_nuit: number;
+  total: number;
+  motif: string | null;
+  numero_prolongation: string | null;
+  created_at: string;
+}
+
 export interface OperateurSocial {
   id: number;
   nom: string;

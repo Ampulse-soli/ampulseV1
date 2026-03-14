@@ -5,6 +5,7 @@ import { logAuditEvent } from './useAuditLog';
 
 export interface ManagedUser extends UserProfile {
   permissions: UserPermission[];
+  granularPermissions: string[];
 }
 
 export interface CreateUserData {
@@ -13,6 +14,7 @@ export interface CreateUserData {
   nom: string;
   prenom: string;
   telephone?: string;
+  granularPermissions?: string[];
   permissions?: Array<{
     module: string;
     can_view: boolean;
@@ -29,6 +31,7 @@ export interface UpdateUserData {
   prenom?: string;
   telephone?: string;
   statut?: 'actif' | 'inactif';
+  granularPermissions?: string[];
   permissions?: Array<{
     module: string;
     can_view: boolean;
@@ -41,10 +44,11 @@ export interface UpdateUserData {
 
 // All available modules for the permission checklist
 export const ALL_MODULES = [
-  { id: 'tableau_de_bord', label: 'Tableau de bord' },
+  { id: 'reservations_disponibilite', label: 'Réserver' },
+  { id: 'tableau_de_bord', label: 'Analyses de données' },
   { id: 'etablissements', label: 'Établissements' },
   { id: 'chambres', label: 'Chambres' },
-  { id: 'reservations', label: 'Réservations' },
+  { id: 'reservations', label: 'Réservations (Calendrier + Liste)' },
   { id: 'clients', label: 'Clients' },
   { id: 'prescripteurs', label: 'Prescripteurs' },
   { id: 'conventions_prix', label: 'Conventions de prix' },

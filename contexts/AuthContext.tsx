@@ -45,6 +45,7 @@ interface AuthContextType {
   profile: UserProfile | null;
   account: Account | null;
   permissions: UserPermission[];
+  grantedPermissions: Set<string>;
   loading: boolean;
   error: string | null;
 
@@ -58,8 +59,8 @@ interface AuthContextType {
   // Profile actions
   refreshProfile: () => Promise<void>;
 
-  // Permission helpers
-  hasPermission: (module: string, action: 'view' | 'create' | 'update' | 'delete' | 'export') => boolean;
+  // Permission helpers — supports both new (single key) and legacy (module+action) calls
+  hasPermission: (permissionKeyOrModule: string, action?: 'view' | 'create' | 'update' | 'delete' | 'export') => boolean;
   isOwner: () => boolean;
 }
 
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [permissions, setPermissions] = useState<UserPermission[]>([]);
+  const [grantedPermissions, setGrantedPermissions] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Fetch permissions
+      // Fetch legacy permissions (kept for compatibility)
       const { data: permsData } = await supabase
         .from('user_permissions')
         .select('*')
@@ -113,6 +115,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (permsData) {
         setPermissions(permsData);
+      }
+
+      // Fetch granular permissions (new system)
+      const { data: granularData } = await supabase
+        .from('user_granular_permissions')
+        .select('permission_key')
+        .eq('profile_id', userId);
+
+      if (granularData) {
+        setGrantedPermissions(new Set(granularData.map(p => p.permission_key)));
       }
 
       // Update last connection
@@ -171,6 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(null);
           setAccount(null);
           setPermissions([]);
+          setGrantedPermissions(new Set());
         }
 
         if (event === 'SIGNED_OUT') {
@@ -238,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(null);
       setAccount(null);
       setPermissions([]);
+      setGrantedPermissions(new Set());
     } catch (err: any) {
       setError(err.message);
       throw err;
@@ -265,24 +279,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const hasPermission = (module: string, action: 'view' | 'create' | 'update' | 'delete' | 'export'): boolean => {
+  // Legacy module→permission mapping for backwards compatibility
+  const LEGACY_VIEW_MAP: Record<string, string> = {
+    'reservations_disponibilite': 'reserver.voir',
+    'reservations': 'reservations.voir_liste',
+    'maintenance': 'maintenance.voir',
+    'tableau_de_bord': 'analyses.voir',
+    'comptabilite': 'comptabilite.voir',
+    'clients': 'clients.voir',
+    'etablissements': 'etablissements.voir',
+    'parametres': 'parametres.voir',
+    'utilisateurs': 'utilisateurs.voir',
+    'documents': 'documents.voir',
+  };
+
+  const hasPermission = (permissionKeyOrModule: string, action?: 'view' | 'create' | 'update' | 'delete' | 'export'): boolean => {
     // Owner always has all permissions
     if (profile?.is_owner) return true;
 
     // Check inactive user
     if (profile?.statut === 'inactif') return false;
 
-    const perm = permissions.find(p => p.module === module);
-    if (!perm) return false;
-
-    switch (action) {
-      case 'view': return perm.can_view;
-      case 'create': return perm.can_create;
-      case 'update': return perm.can_update;
-      case 'delete': return perm.can_delete;
-      case 'export': return perm.can_export;
-      default: return false;
+    // New granular call: hasPermission('reserver.voir')
+    if (!action) {
+      return grantedPermissions.has(permissionKeyOrModule);
     }
+
+    // Legacy call: hasPermission('module', 'view') — map to new key
+    if (action === 'view') {
+      const newKey = LEGACY_VIEW_MAP[permissionKeyOrModule];
+      if (newKey) return grantedPermissions.has(newKey);
+    }
+
+    // Fallback: check any permission in this section
+    const prefix = permissionKeyOrModule + '.';
+    for (const key of grantedPermissions) {
+      if (key.startsWith(prefix)) return true;
+    }
+    return false;
   };
 
   const isOwner = () => profile?.is_owner ?? false;
@@ -295,6 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         account,
         permissions,
+        grantedPermissions,
         loading,
         error,
         signIn,

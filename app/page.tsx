@@ -343,23 +343,23 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
 
   const { hasPermission } = useAuthContext();
 
-  // Map activeTab to permission module for route protection
-  const getTabModule = (tab: string): string | null => {
+  // Map activeTab to granular permission key for route protection
+  const getTabPermission = (tab: string): string | null => {
     const map: Record<string, string> = {
-      'reservations-disponibilite': 'tableau_de_bord',
-      'reservations-calendrier': 'reservations',
-      'reservations-liste': 'reservations',
-      'reservations': 'reservations',
-      'availability-search': 'reservations',
-      'maintenance': 'maintenance',
-      'analyses-donnees': 'tableau_de_bord',
-      'analyses-donnees-config': 'tableau_de_bord',
-      'comptabilite': 'comptabilite',
-      'clients': 'clients',
-      'gestion-etablissement': 'etablissements',
-      'parametres': 'parametres',
-      'chambres': 'chambres',
-      'operateurs': 'prescripteurs',
+      'reservations-disponibilite': 'reserver.voir',
+      'reservations-calendrier': 'calendrier.voir',
+      'reservations-liste': 'reservations.voir_liste',
+      'reservations': 'reservations.voir_liste',
+      'availability-search': 'reserver.voir',
+      'maintenance': 'maintenance.voir',
+      'analyses-donnees': 'analyses.voir',
+      'analyses-donnees-config': 'analyses.voir',
+      'comptabilite': 'comptabilite.voir',
+      'clients': 'clients.voir',
+      'gestion-etablissement': 'etablissements.voir',
+      'parametres': 'parametres.voir',
+      'chambres': 'chambres.voir',
+      'operateurs': 'prescripteurs.voir',
     };
     return map[tab] || null;
   };
@@ -395,8 +395,8 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
     }
 
     // Check permission for current tab
-    const requiredModule = getTabModule(activeTab);
-    if (requiredModule && !hasPermission(requiredModule, 'view')) {
+    const requiredPerm = getTabPermission(activeTab);
+    if (requiredPerm && !hasPermission(requiredPerm)) {
       return (
         <div className="flex items-center justify-center py-20">
           <div className="text-center max-w-md">

@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { useUserManagement, ManagedUser, ALL_MODULES, PERMISSION_ACTIONS } from '../../hooks/useUserManagement';
+import { useUserManagement, ManagedUser } from '../../hooks/useUserManagement';
+import PermissionChecklist from './PermissionChecklist';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -24,45 +25,10 @@ import {
   Lock,
   Unlock,
   Shield,
-  Eye,
-  PenLine,
-  Download,
-  Plus,
-  Minus
 } from 'lucide-react';
 
-interface PermissionRow {
-  module: string;
-  can_view: boolean;
-  can_create: boolean;
-  can_update: boolean;
-  can_delete: boolean;
-  can_export: boolean;
-}
-
-function getDefaultPermissions(): PermissionRow[] {
-  return ALL_MODULES.map(m => ({
-    module: m.id,
-    can_view: false,
-    can_create: false,
-    can_update: false,
-    can_delete: false,
-    can_export: false,
-  }));
-}
-
-function permissionsFromUser(user: ManagedUser): PermissionRow[] {
-  return ALL_MODULES.map(m => {
-    const existing = user.permissions?.find(p => p.module === m.id);
-    return {
-      module: m.id,
-      can_view: existing?.can_view ?? false,
-      can_create: existing?.can_create ?? false,
-      can_update: existing?.can_update ?? false,
-      can_delete: existing?.can_delete ?? false,
-      can_export: existing?.can_export ?? false,
-    };
-  });
+function getGrantedFromUser(user: ManagedUser): string[] {
+  return user.granularPermissions || [];
 }
 
 export default function UsersManagement() {
@@ -78,14 +44,14 @@ export default function UsersManagement() {
   const [createForm, setCreateForm] = useState({
     nom: '', prenom: '', email: '', telephone: '', password: '',
   });
-  const [createPerms, setCreatePerms] = useState<PermissionRow[]>(getDefaultPermissions());
+  const [createPerms, setCreatePerms] = useState<string[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   // Edit form
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
   const [editForm, setEditForm] = useState({ nom: '', prenom: '', telephone: '' });
-  const [editPerms, setEditPerms] = useState<PermissionRow[]>([]);
+  const [editPerms, setEditPerms] = useState<string[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -112,14 +78,14 @@ export default function UsersManagement() {
     setCreating(true);
     const result = await createUser({
       ...createForm,
-      permissions: createPerms,
+      granularPermissions: createPerms,
     });
     setCreating(false);
 
     if (result) {
       setIsCreating(false);
       setCreateForm({ nom: '', prenom: '', email: '', telephone: '', password: '' });
-      setCreatePerms(getDefaultPermissions());
+      setCreatePerms([]);
     } else {
       setCreateError('Erreur lors de la création. Vérifiez que l\'email n\'est pas déjà utilisé.');
     }
@@ -128,7 +94,7 @@ export default function UsersManagement() {
   const handleStartEdit = (user: ManagedUser) => {
     setEditingUser(user);
     setEditForm({ nom: user.nom, prenom: user.prenom, telephone: user.telephone || '' });
-    setEditPerms(permissionsFromUser(user));
+    setEditPerms(getGrantedFromUser(user));
     setEditError(null);
   };
 
@@ -142,7 +108,7 @@ export default function UsersManagement() {
       nom: editForm.nom,
       prenom: editForm.prenom,
       telephone: editForm.telephone,
-      permissions: editPerms,
+      granularPermissions: editPerms,
     });
 
     setSaving(false);
@@ -158,96 +124,11 @@ export default function UsersManagement() {
     setShowDeleteConfirm(null);
   };
 
-  const togglePermission = (
-    perms: PermissionRow[],
-    setPerms: (p: PermissionRow[]) => void,
-    moduleId: string,
-    action: string
-  ) => {
-    setPerms(perms.map(p => {
-      if (p.module !== moduleId) return p;
-      return { ...p, [action]: !(p as any)[action] };
-    }));
-  };
-
-  const toggleAllForModule = (
-    perms: PermissionRow[],
-    setPerms: (p: PermissionRow[]) => void,
-    moduleId: string,
-    value: boolean
-  ) => {
-    setPerms(perms.map(p => {
-      if (p.module !== moduleId) return p;
-      return { ...p, can_view: value, can_create: value, can_update: value, can_delete: value, can_export: value };
-    }));
-  };
-
-  const getModuleLabel = (moduleId: string) => {
-    return ALL_MODULES.find(m => m.id === moduleId)?.label || moduleId;
-  };
-
   const countActivePermissions = (user: ManagedUser) => {
     if (user.is_owner) return 'Tous les droits';
-    const total = (user.permissions || []).reduce((sum, p) => {
-      return sum + (p.can_view ? 1 : 0) + (p.can_create ? 1 : 0) +
-        (p.can_update ? 1 : 0) + (p.can_delete ? 1 : 0) + (p.can_export ? 1 : 0);
-    }, 0);
+    const total = (user.granularPermissions || []).length;
     return `${total} permission${total > 1 ? 's' : ''}`;
   };
-
-  // Permission checklist component
-  const PermissionChecklist = ({
-    perms,
-    setPerms,
-    disabled = false
-  }: {
-    perms: PermissionRow[];
-    setPerms: (p: PermissionRow[]) => void;
-    disabled?: boolean;
-  }) => (
-    <div className="border rounded-lg overflow-hidden">
-      {/* Header */}
-      <div className="grid grid-cols-7 gap-0 bg-gray-100 text-xs font-semibold text-gray-600 border-b">
-        <div className="col-span-2 px-3 py-2">Module</div>
-        <div className="px-2 py-2 text-center">Voir</div>
-        <div className="px-2 py-2 text-center">Créer</div>
-        <div className="px-2 py-2 text-center">Modifier</div>
-        <div className="px-2 py-2 text-center">Supprimer</div>
-        <div className="px-2 py-2 text-center">Exporter</div>
-      </div>
-      {/* Rows */}
-      {perms.map((perm, idx) => {
-        const allChecked = perm.can_view && perm.can_create && perm.can_update && perm.can_delete && perm.can_export;
-        return (
-          <div key={perm.module} className={`grid grid-cols-7 gap-0 items-center border-b last:border-b-0 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-            <div className="col-span-2 px-3 py-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => toggleAllForModule(perms, setPerms, perm.module, !allChecked)}
-                disabled={disabled}
-                className="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
-                title={allChecked ? 'Tout décocher' : 'Tout cocher'}
-              >
-                {allChecked ? <Minus className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-              </button>
-              <span className="text-sm font-medium">{getModuleLabel(perm.module)}</span>
-            </div>
-            {(['can_view', 'can_create', 'can_update', 'can_delete', 'can_export'] as const).map(action => (
-              <div key={action} className="px-2 py-2 flex justify-center">
-                <input
-                  type="checkbox"
-                  checked={(perm as any)[action]}
-                  onChange={() => togglePermission(perms, setPerms, perm.module, action)}
-                  disabled={disabled}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50"
-                />
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
 
   if (loading) {
     return (
@@ -467,9 +348,7 @@ export default function UsersManagement() {
               </div>
 
               <div>
-                <Label className="text-base font-semibold">Permissions</Label>
-                <p className="text-sm text-gray-500 mb-2">Cochez les droits à attribuer à cet utilisateur</p>
-                <PermissionChecklist perms={createPerms} setPerms={setCreatePerms} />
+                <PermissionChecklist value={createPerms} onChange={setCreatePerms} />
               </div>
             </div>
 
@@ -544,9 +423,7 @@ export default function UsersManagement() {
               </div>
 
               <div>
-                <Label className="text-base font-semibold">Permissions</Label>
-                <p className="text-sm text-gray-500 mb-2">Cochez les droits à attribuer à cet utilisateur</p>
-                <PermissionChecklist perms={editPerms} setPerms={setEditPerms} />
+                <PermissionChecklist value={editPerms} onChange={setEditPerms} />
               </div>
             </div>
 

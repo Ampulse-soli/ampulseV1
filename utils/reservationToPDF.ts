@@ -69,14 +69,18 @@ export class ReservationToPDFMapper {
       variables['adresse_etablissement'] = `${hotel.adresse}, ${hotel.codePostal} ${hotel.ville}`;
       variables['telephone_etablissement'] = hotel.telephone || '';
       variables['email_etablissement'] = hotel.email || '';
-      variables['siret_etablissement'] = hotel.siret || 'À compléter';
-      variables['tva_etablissement'] = hotel.tvaIntracommunautaire || 'À compléter';
-      variables['directeur_etablissement'] = hotel.directeur || hotel.gestionnaire || 'À compléter';
+      variables['siret_etablissement'] = hotel.siret || '';
+      variables['siret'] = hotel.siret || '';
+      variables['tva_etablissement'] = hotel.tvaIntracommunautaire || '';
+      variables['tva_intracommunautaire'] = hotel.tvaIntracommunautaire || '';
+      variables['directeur_etablissement'] = hotel.directeur || hotel.gestionnaire || '';
       variables['telephone_directeur'] = hotel.telephoneDirecteur || hotel.telephone || '';
       variables['email_directeur'] = hotel.emailDirecteur || hotel.email || '';
       variables['capacite_etablissement'] = hotel.capacite?.toString() || hotel.chambresTotal?.toString() || '';
-      variables['iban'] = hotel.iban || 'À compléter';
-      variables['bic'] = hotel.bic || 'À compléter';
+      variables['iban'] = hotel.iban || '';
+      variables['bic'] = hotel.bic || '';
+      variables['pied_de_page'] = '';
+      variables['total_ttc'] = (reservation.prix * reservation.duree).toFixed(2);
     }
 
     // Variables de la chambre
@@ -93,26 +97,26 @@ export class ReservationToPDFMapper {
       variables['organisme_prescripteur'] = operateur.organisation;
       variables['telephone_prescripteur'] = operateur.telephone || '';
       variables['email_prescripteur'] = operateur.email || '';
-      variables['siret_prescripteur'] = operateur.siret || 'À compléter';
-      variables['adresse_prescripteur'] = operateur.adresse || 'À compléter';
+      variables['siret_prescripteur'] = operateur.siret || '';
+      variables['adresse_prescripteur'] = operateur.adresse || '';
       variables['responsable_prescripteur'] = operateur.responsable || `${operateur.prenom} ${operateur.nom}`;
       variables['telephone_responsable'] = operateur.telephoneResponsable || operateur.telephone || '';
       variables['email_responsable'] = operateur.emailResponsable || operateur.email || '';
-      variables['agrement_prescripteur'] = operateur.agrement || 'À compléter';
-      variables['date_agrement'] = operateur.dateAgrement || 'À compléter';
+      variables['agrement_prescripteur'] = operateur.agrement || '';
+      variables['date_agrement'] = operateur.dateAgrement || '';
     } else if (prescripteurTexte) {
       // Fallback : utiliser le champ texte prescripteur si l'objet opérateur n'est pas disponible
       variables['nom_prescripteur'] = prescripteurTexte;
       variables['organisme_prescripteur'] = prescripteurTexte;
-      variables['telephone_prescripteur'] = 'À compléter';
-      variables['email_prescripteur'] = 'À compléter';
-      variables['siret_prescripteur'] = 'À compléter';
-      variables['adresse_prescripteur'] = 'À compléter';
+      variables['telephone_prescripteur'] = '';
+      variables['email_prescripteur'] = '';
+      variables['siret_prescripteur'] = '';
+      variables['adresse_prescripteur'] = '';
       variables['responsable_prescripteur'] = prescripteurTexte;
-      variables['telephone_responsable'] = 'À compléter';
-      variables['email_responsable'] = 'À compléter';
-      variables['agrement_prescripteur'] = 'À compléter';
-      variables['date_agrement'] = 'À compléter';
+      variables['telephone_responsable'] = '';
+      variables['email_responsable'] = '';
+      variables['agrement_prescripteur'] = '';
+      variables['date_agrement'] = '';
     }
 
     // Mapping spécifique selon le type de template
@@ -156,14 +160,14 @@ export class ReservationToPDFMapper {
     variables['prenom_beneficiaire'] = usagerData?.prenom || usagerParts.slice(1).join(' ') || '';
     variables['date_naissance'] = usagerData?.dateNaissance
       ? this.formatDate(usagerData.dateNaissance)
-      : 'À compléter';
-    variables['lieu_naissance'] = usagerData?.lieuNaissance || 'À compléter';
-    variables['nationalite'] = usagerData?.nationalite || 'À compléter';
-    variables['adresse_beneficiaire'] = 'À compléter';
-    variables['telephone_beneficiaire'] = usagerData?.telephone || 'À compléter';
+      : '';
+    variables['lieu_naissance'] = usagerData?.lieuNaissance || '';
+    variables['nationalite'] = usagerData?.nationalite || '';
+    variables['adresse_beneficiaire'] = '';
+    variables['telephone_beneficiaire'] = usagerData?.telephone || '';
     variables['email_beneficiaire'] = usagerData?.email || '';
     variables['numero_secu'] = '';
-    variables['situation_familiale'] = 'À compléter';
+    variables['situation_familiale'] = '';
     variables['nombre_enfants'] = individusData
       ? individusData.filter(i => i.relation === 'Enfant').length.toString()
       : '0';
@@ -176,12 +180,12 @@ export class ReservationToPDFMapper {
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
     // Variables destinataire — depuis les données réelles de l'opérateur
-    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['numero_marche'] = 'À compléter';
-    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
-    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
-    variables['email_destinataire'] = operateur?.email || 'À compléter';
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['numero_marche'] = '';
+    variables['tva_intracommunautaire'] = operateur?.siret || '';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['adresse_destinataire'] = operateur?.adresse || '';
+    variables['email_destinataire'] = operateur?.email || '';
     variables['date_debut'] = this.formatDateLong(reservation.dateArrivee);
     variables['date_fin'] = this.formatDateLong(reservation.dateDepart);
 
@@ -221,19 +225,19 @@ export class ReservationToPDFMapper {
     variables['date_depart_initial'] = this.formatDate(reservation.dateDepart);
     variables['nouvelle_date_depart'] = this.formatDate(reservation.dateDepart);
     variables['nuits_supplementaires'] = reservation.duree.toString();
-    variables['motif_prolongation'] = 'À compléter';
+    variables['motif_prolongation'] = '';
     variables['total_supplement'] = (reservation.prix * reservation.duree).toFixed(2);
     variables['prise_charge'] = variables['total_supplement'];
     variables['reste_charge'] = '0.00';
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
     // Variables destinataire — depuis les données réelles de l'opérateur
-    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['numero_marche'] = 'À compléter';
-    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
-    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
-    variables['email_destinataire'] = operateur?.email || 'À compléter';
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['numero_marche'] = '';
+    variables['tva_intracommunautaire'] = operateur?.siret || '';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['adresse_destinataire'] = operateur?.adresse || '';
+    variables['email_destinataire'] = operateur?.email || '';
     variables['date_debut'] = this.formatDateLong(reservation.dateArrivee);
     variables['date_fin'] = this.formatDateLong(reservation.dateDepart);
 
@@ -268,22 +272,22 @@ export class ReservationToPDFMapper {
     variables['numero_fin_charge'] = `FIN-${reservation.id.toString().padStart(6, '0')}`;
     variables['numero_bon_initial'] = `BR-${reservation.id.toString().padStart(6, '0')}`;
     variables['duree_totale'] = reservation.duree.toString();
-    variables['motif_fin_charge'] = 'À compléter';
+    variables['motif_fin_charge'] = '';
     variables['total_facture'] = (reservation.prix * reservation.duree).toFixed(2);
     variables['total_prise_charge'] = variables['total_facture'];
     variables['reste_charge'] = '0.00';
     variables['montant_regle'] = '0.00';
     variables['solde'] = '0.00';
-    variables['observations'] = 'À compléter';
+    variables['observations'] = '';
     variables['date_signature'] = new Date().toLocaleDateString('fr-FR');
 
     // Variables destinataire — depuis les données réelles de l'opérateur
-    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['numero_marche'] = 'À compléter';
-    variables['tva_intracommunautaire'] = operateur?.siret || 'À compléter';
-    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
-    variables['email_destinataire'] = operateur?.email || 'À compléter';
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['numero_marche'] = '';
+    variables['tva_intracommunautaire'] = operateur?.siret || '';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['adresse_destinataire'] = operateur?.adresse || '';
+    variables['email_destinataire'] = operateur?.email || '';
     variables['date_fin_prise_charge'] = this.formatDateLong(reservation.dateDepart);
 
     const totalPersonnes = individusData ? individusData.length : 1;
@@ -299,8 +303,8 @@ export class ReservationToPDFMapper {
     variables['occupant_2'] = autresIndividus[1] ? `${autresIndividus[1].prenom} ${autresIndividus[1].nom}` : '';
 
     variables['date_limite_liberation'] = this.formatDateShort(reservation.dateDepart);
-    variables['informations_complementaires'] = 'À compléter';
-    variables['client_vsp'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
+    variables['informations_complementaires'] = '';
+    variables['client_vsp'] = operateur?.organisation || reservation.prescripteur || '';
 
     return variables;
   }
@@ -336,12 +340,12 @@ export class ReservationToPDFMapper {
     });
 
     // Informations destinataire depuis les données réelles de l'opérateur
-    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['numero_marche'] = 'À compléter';
-    variables['tva_destinataire'] = operateur?.siret || 'À compléter';
-    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || 'À compléter';
-    variables['adresse_destinataire'] = operateur?.adresse || 'À compléter';
-    variables['email_destinataire'] = operateur?.email || 'À compléter';
+    variables['nom_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['numero_marche'] = '';
+    variables['tva_destinataire'] = operateur?.siret || '';
+    variables['service_destinataire'] = operateur?.organisation || reservation.prescripteur || '';
+    variables['adresse_destinataire'] = operateur?.adresse || '';
+    variables['email_destinataire'] = operateur?.email || '';
 
     // Calculs financiers (prix déjà TTC dans le système social)
     const totalTTC = reservation.prix * reservation.duree;
@@ -355,8 +359,8 @@ export class ReservationToPDFMapper {
 
     // Informations de paiement depuis les données réelles de l'hôtel
     variables['mode_paiement'] = 'Virement bancaire';
-    variables['iban'] = hotel?.iban || 'À compléter';
-    variables['bic'] = hotel?.bic || 'À compléter';
+    variables['iban'] = hotel?.iban || '';
+    variables['bic'] = hotel?.bic || '';
 
     // Description de la prestation
     const nomUsager = usagerData?.nom || reservation.usager.split(' ')[0] || '';
