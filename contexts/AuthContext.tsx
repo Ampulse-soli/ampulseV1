@@ -145,8 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.error('Auth init error:', err);
-        // Clear potentially corrupt session data
-        try { await supabase.auth.signOut(); } catch {}
+        // Clear potentially corrupt session from localStorage only (no signOut to avoid redirect loops)
+        try { localStorage.removeItem('sb-127-auth-token'); } catch {}
       } finally {
         setLoading(false);
       }
