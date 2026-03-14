@@ -1837,6 +1837,26 @@ export interface FactureWithDetails extends Facture {
   paiements?: Paiement[]
 }
 
+export interface FacturePeriode {
+  id: number
+  facture_id: number
+  reservation_id: number
+  prolongation_id: number | null
+  type_periode: 'periode_initiale' | 'prolongation' | 'bon_commande' | 'personnalise'
+  date_debut: string
+  date_fin: string
+  nuits: number
+  prix_nuit: number
+  montant_ht: number
+  montant_tva: number
+  montant_ttc: number
+  statut: 'facturee' | 'avoir' | 'annulee'
+  avoir_facture_id: number | null
+  bon_commande_ref: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface PaiementWithFacture extends Paiement {
   facture?: Facture
 }

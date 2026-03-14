@@ -52,6 +52,9 @@ import type {
   ParametresComptables,
   FactureWithDetails,
 } from '../../lib/supabase';
+import { useDepensesAnalytiques, CATEGORIES_DEPENSES, type DepenseAnalytique } from '../../hooks/useDepensesAnalytiques';
+import { useRooms } from '../../hooks/useSupabase';
+import FacturesGlobalView from '../features/FacturesGlobalView';
 
 interface ComptabilitePageProps {
   hotels: Hotel[];
@@ -156,6 +159,7 @@ export default function ComptabilitePage({
         <nav className="flex gap-1 overflow-x-auto">
           {[
             { id: 'comptabilite-journaux', label: 'Journaux', icon: FileText },
+            { id: 'comptabilite-factures', label: 'Factures', icon: DollarSign },
             { id: 'comptabilite-facturation-paiements', label: 'Facturation', icon: Receipt },
             { id: 'comptabilite-analytique', label: 'Analytique', icon: BarChart3 },
             { id: 'comptabilite-exports', label: 'Exports', icon: Download },
@@ -181,8 +185,9 @@ export default function ComptabilitePage({
       {/* Contenu */}
       <div className="flex-1 overflow-y-auto p-6">
         {activeTab === 'comptabilite-journaux' && <JournauxSection hotelId={hotelId} />}
+        {activeTab === 'comptabilite-factures' && <FacturesGlobalView hotelId={hotelId} hotels={hotels} />}
         {activeTab === 'comptabilite-facturation-paiements' && <FacturationSection hotelId={hotelId} hotels={hotels} />}
-        {activeTab === 'comptabilite-analytique' && <AnalytiqueSection hotelId={hotelId} />}
+        {activeTab === 'comptabilite-analytique' && <AnalytiqueSection hotelId={hotelId} hotels={hotels} />}
         {activeTab === 'comptabilite-exports' && <ExportsSection hotelId={hotelId} />}
         {activeTab === 'comptabilite-tva-taxes' && <TVATaxesSection hotelId={hotelId} />}
         {activeTab === 'comptabilite-clients' && <ClientsComptaSection hotelId={hotelId} />}
@@ -200,8 +205,10 @@ function JournauxSection({ hotelId }: { hotelId?: number }) {
   const [filtreStatut, setFiltreStatut] = useState('');
   const [dateDebut, setDateDebut] = useState('');
   const [dateFin, setDateFin] = useState('');
+  const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ libelle: '', montant: '', compte_debit: '', compte_credit: '', piece_reference: '' });
+  const [syncing, setSyncing] = useState(false);
+  const [form, setForm] = useState({ journal_id: '', libelle: '', montant: '', compte_debit: '', compte_credit: '', piece_reference: '', tiers: '' });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -213,33 +220,125 @@ function JournauxSection({ hotelId }: { hotelId?: number }) {
     dateFin: dateFin || undefined,
   });
 
-  const totalDebit = ecritures.reduce((s, e) => s + (e.montant || 0), 0);
-  const vteJournal = journaux.find(j => j.type === 'VTE');
-  const rglJournal = journaux.find(j => j.type === 'RGL');
+  // Filtrage local par recherche texte
+  const filtered = search
+    ? ecritures.filter(e =>
+        (e.libelle || '').toLowerCase().includes(search.toLowerCase()) ||
+        (e.piece_reference || '').toLowerCase().includes(search.toLowerCase()) ||
+        (e.numero_ecriture || '').toLowerCase().includes(search.toLowerCase()) ||
+        (e.compte_debit || '').includes(search) ||
+        (e.compte_credit || '').includes(search)
+      )
+    : ecritures;
 
-  const totalVentes = ecritures
-    .filter(e => e.journal?.type === 'VTE')
-    .reduce((s, e) => s + e.montant, 0);
-  const totalReglements = ecritures
-    .filter(e => e.journal?.type === 'RGL')
-    .reduce((s, e) => s + e.montant, 0);
+  const totalDebit = filtered.filter(e => e.compte_debit).reduce((s, e) => s + (e.montant || 0), 0);
+  const totalCredit = filtered.filter(e => e.compte_credit).reduce((s, e) => s + (e.montant || 0), 0);
+
+  const totalVentes = filtered.filter(e => e.journal?.type === 'VTE').reduce((s, e) => s + e.montant, 0);
+  const totalReglements = filtered.filter(e => e.journal?.type === 'RGL' || e.journal?.type === 'CAI').reduce((s, e) => s + e.montant, 0);
+
+  // Sync auto : générer les écritures depuis les factures et paiements existants
+  const handleSync = async () => {
+    if (!hotelId) return;
+    setSyncing(true);
+    try {
+      const vteJ = journaux.find(j => j.type === 'VTE');
+      const rglJ = journaux.find(j => j.type === 'RGL');
+      if (!vteJ || !rglJ) { setMsg('Journaux VTE/RGL manquants. Créez-les dans les paramètres.'); setTimeout(() => setMsg(''), 4000); setSyncing(false); return; }
+
+      // Récupérer les factures émises non encore en écriture
+      const { data: factures } = await supabase
+        .from('factures')
+        .select('id, numero, client_nom, date_emission, montant_ttc, statut')
+        .eq('hotel_id', hotelId)
+        .in('statut', ['emise', 'payee', 'partiellement_payee']);
+
+      // Récupérer les écritures existantes pour éviter les doublons
+      const { data: existingE } = await supabase
+        .from('ecritures_comptables')
+        .select('facture_id, paiement_id')
+        .eq('hotel_id', hotelId);
+
+      const existingFactureIds = new Set((existingE || []).filter(e => e.facture_id).map(e => e.facture_id));
+      const existingPaiementIds = new Set((existingE || []).filter(e => e.paiement_id).map(e => e.paiement_id));
+
+      const newEntries: any[] = [];
+
+      // Écritures de vente (factures)
+      for (const f of (factures || [])) {
+        if (existingFactureIds.has(f.id)) continue;
+        newEntries.push({
+          hotel_id: hotelId,
+          journal_id: vteJ.id,
+          date_ecriture: f.date_emission,
+          libelle: `Facture ${f.numero} — ${f.client_nom || 'Client'}`,
+          montant: f.montant_ttc,
+          compte_debit: '411000',
+          compte_credit: '706000',
+          piece_reference: f.numero,
+          facture_id: f.id,
+          statut: 'valide',
+        });
+      }
+
+      // Écritures de règlement (paiements)
+      const { data: paiements } = await supabase
+        .from('paiements')
+        .select('id, facture_id, date_paiement, montant, moyen_paiement, reference, factures!inner(numero, client_nom, hotel_id)')
+        .eq('factures.hotel_id', hotelId)
+        .eq('statut', 'valide');
+
+      for (const p of (paiements || [])) {
+        if (existingPaiementIds.has(p.id)) continue;
+        const facture = p.factures as any;
+        const isEspeces = p.moyen_paiement === 'especes';
+        const jId = isEspeces ? (journaux.find(j => j.type === 'CAI')?.id || rglJ.id) : rglJ.id;
+        const compteDebit = isEspeces ? '530000' : '512000';
+        newEntries.push({
+          hotel_id: hotelId,
+          journal_id: jId,
+          date_ecriture: p.date_paiement,
+          libelle: `Règlement ${facture?.numero || ''} — ${facture?.client_nom || ''} (${p.moyen_paiement})`,
+          montant: p.montant,
+          compte_debit: compteDebit,
+          compte_credit: '411000',
+          piece_reference: p.reference || facture?.numero || null,
+          paiement_id: p.id,
+          facture_id: p.facture_id,
+          statut: 'valide',
+        });
+      }
+
+      if (newEntries.length > 0) {
+        await supabase.from('ecritures_comptables').insert(newEntries);
+        setMsg(`${newEntries.length} écriture(s) synchronisée(s)`);
+      } else {
+        setMsg('Tout est à jour — aucune nouvelle écriture');
+      }
+      refetch();
+    } catch (e: unknown) {
+      setMsg(e instanceof Error ? e.message : 'Erreur de synchronisation');
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setMsg(''), 4000);
+    }
+  };
 
   const handleCreateEcriture = async () => {
     if (!hotelId || !form.libelle || !form.montant) return;
     setSaving(true);
     try {
-      const journalId = journaux[0]?.id;
       await supabase.from('ecritures_comptables').insert({
         hotel_id: hotelId,
-        journal_id: journalId || null,
-        libelle: form.libelle,
+        journal_id: form.journal_id ? Number(form.journal_id) : (journaux[0]?.id || null),
+        libelle: form.libelle + (form.tiers ? ` — ${form.tiers}` : ''),
         montant: parseFloat(form.montant),
         compte_debit: form.compte_debit || null,
         compte_credit: form.compte_credit || null,
         piece_reference: form.piece_reference || null,
         statut: 'valide',
       });
-      setForm({ libelle: '', montant: '', compte_debit: '', compte_credit: '', piece_reference: '' });
+      setForm({ journal_id: '', libelle: '', montant: '', compte_debit: '', compte_credit: '', piece_reference: '', tiers: '' });
       setShowForm(false);
       setMsg('Écriture créée');
       refetch();
@@ -251,138 +350,180 @@ function JournauxSection({ hotelId }: { hotelId?: number }) {
     }
   };
 
+  const inp = "w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Journaux Comptables</h2>
-          <p className="text-sm text-gray-500">Écritures et journaux de l'établissement</p>
+          <p className="text-sm text-gray-500">Écritures centralisées depuis la facturation, les encaissements et les OD</p>
         </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
-        >
-          <Plus className="h-4 w-4" />
-          Nouvelle écriture
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleSync} disabled={syncing}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50">
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Sync...' : 'Synchroniser'}
+          </button>
+          <button onClick={() => setShowForm(!showForm)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm">
+            <Plus className="h-4 w-4" /> Écriture manuelle
+          </button>
+        </div>
       </div>
 
-      {msg && <div className="p-3 bg-green-50 text-green-700 rounded-md text-sm">{msg}</div>}
+      {msg && <div className="p-2.5 bg-green-50 text-green-700 rounded-md text-sm">{msg}</div>}
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <KpiCard label="Total écritures" value={`${total}`} icon={FileText} color="blue" />
-        <KpiCard label="Journal Ventes" value={`${fmt(totalVentes)} €`} icon={Receipt} color="green" />
-        <KpiCard label="Journal Règlements" value={`${fmt(totalReglements)} €`} icon={Banknote} color="purple" />
-        <KpiCard label="Solde" value={`${fmt(totalDebit)} €`} icon={Calculator} color="orange" />
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <KpiCard label="Écritures" value={`${filtered.length}`} icon={FileText} color="blue" />
+        <KpiCard label="Ventes (VTE)" value={`${fmt(totalVentes)} €`} icon={Receipt} color="green" />
+        <KpiCard label="Encaissements" value={`${fmt(totalReglements)} €`} icon={Banknote} color="purple" />
+        <KpiCard label="Solde D/C" value={`${fmt(totalDebit)} / ${fmt(totalCredit)} €`} icon={Calculator} color="orange" />
       </div>
 
       {/* Formulaire nouvelle écriture */}
       {showForm && (
-        <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
+        <div className="bg-white rounded-lg border border-blue-200 p-4 space-y-3">
           <h3 className="font-semibold text-gray-900">Nouvelle écriture comptable</h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Journal *</label>
+              <select className={inp} value={form.journal_id} onChange={e => setForm(f => ({ ...f, journal_id: e.target.value }))}>
+                <option value="">— Sélectionner —</option>
+                {journaux.map(j => <option key={j.id} value={j.id}>{j.code} — {j.nom}</option>)}
+              </select>
+            </div>
+            <div className="col-span-2">
               <label className="block text-xs font-medium text-gray-700 mb-1">Libellé *</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.libelle} onChange={e => setForm(f => ({ ...f, libelle: e.target.value }))} />
+              <input className={inp} value={form.libelle} onChange={e => setForm(f => ({ ...f, libelle: e.target.value }))} placeholder="Ex: Facture FAC-2026-001" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Montant *</label>
-              <input type="number" className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.montant} onChange={e => setForm(f => ({ ...f, montant: e.target.value }))} />
+              <label className="block text-xs font-medium text-gray-700 mb-1">Montant (€) *</label>
+              <input type="number" step="0.01" className={inp} value={form.montant} onChange={e => setForm(f => ({ ...f, montant: e.target.value }))} />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Compte débit</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" placeholder="411000" value={form.compte_debit} onChange={e => setForm(f => ({ ...f, compte_debit: e.target.value }))} />
+              <input className={inp} placeholder="411000" value={form.compte_debit} onChange={e => setForm(f => ({ ...f, compte_debit: e.target.value }))} />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">Compte crédit</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" placeholder="706000" value={form.compte_credit} onChange={e => setForm(f => ({ ...f, compte_credit: e.target.value }))} />
+              <input className={inp} placeholder="706000" value={form.compte_credit} onChange={e => setForm(f => ({ ...f, compte_credit: e.target.value }))} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Référence pièce</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.piece_reference} onChange={e => setForm(f => ({ ...f, piece_reference: e.target.value }))} />
+              <label className="block text-xs font-medium text-gray-700 mb-1">Tiers</label>
+              <input className={inp} value={form.tiers} onChange={e => setForm(f => ({ ...f, tiers: e.target.value }))} placeholder="Nom client / fournisseur" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Réf. pièce</label>
+              <input className={inp} value={form.piece_reference} onChange={e => setForm(f => ({ ...f, piece_reference: e.target.value }))} placeholder="FAC-2026-001" />
             </div>
           </div>
           <div className="flex gap-2 justify-end">
             <button onClick={() => setShowForm(false)} className="px-3 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50">Annuler</button>
-            <button onClick={handleCreateEcriture} disabled={saving} className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
+            <button onClick={handleCreateEcriture} disabled={saving || !form.libelle || !form.montant}
+              className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">
               {saving ? 'Enregistrement...' : 'Enregistrer'}
             </button>
           </div>
         </div>
       )}
 
-      {/* Filtres */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <select
-          value={filtreJournal}
-          onChange={e => setFiltreJournal(e.target.value)}
-          className="border border-gray-300 rounded px-3 py-2 text-sm"
-        >
-          <option value="">Tous les journaux</option>
-          {journaux.map(j => <option key={j.id} value={j.id}>{j.nom} ({j.code})</option>)}
+      {/* Filtres compacts */}
+      <div className="flex items-center gap-2.5 flex-wrap bg-white border border-gray-200 rounded-lg px-3 py-2">
+        <div className="relative flex-1 min-w-[180px] max-w-xs">
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher libellé, pièce, compte..."
+            className="w-full text-xs h-7 pl-7 pr-2 border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:outline-none" />
+          <Search className="absolute left-2 top-1.5 h-3.5 w-3.5 text-gray-400" />
+        </div>
+        <select value={filtreJournal} onChange={e => setFiltreJournal(e.target.value)}
+          className="border border-gray-300 rounded px-2 py-1 text-xs h-7">
+          <option value="">Tous journaux</option>
+          {journaux.map(j => <option key={j.id} value={j.id}>{j.code} — {j.nom}</option>)}
         </select>
-        <select
-          value={filtreStatut}
-          onChange={e => setFiltreStatut(e.target.value)}
-          className="border border-gray-300 rounded px-3 py-2 text-sm"
-        >
+        <select value={filtreStatut} onChange={e => setFiltreStatut(e.target.value)}
+          className="border border-gray-300 rounded px-2 py-1 text-xs h-7">
           <option value="">Tous statuts</option>
           <option value="brouillon">Brouillon</option>
           <option value="valide">Validé</option>
           <option value="cloture">Clôturé</option>
         </select>
-        <input type="date" value={dateDebut} onChange={e => setDateDebut(e.target.value)} className="border border-gray-300 rounded px-3 py-2 text-sm" />
-        <span className="text-gray-400 text-sm">→</span>
-        <input type="date" value={dateFin} onChange={e => setDateFin(e.target.value)} className="border border-gray-300 rounded px-3 py-2 text-sm" />
-        <button onClick={refetch} className="p-2 border border-gray-300 rounded hover:bg-gray-50">
-          <RefreshCw className="h-4 w-4 text-gray-500" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <input type="date" value={dateDebut} onChange={e => setDateDebut(e.target.value)}
+            className="border border-gray-300 rounded px-2 py-1 text-xs h-7" />
+          <span className="text-gray-400 text-xs">→</span>
+          <input type="date" value={dateFin} onChange={e => setDateFin(e.target.value)}
+            className="border border-gray-300 rounded px-2 py-1 text-xs h-7" />
+        </div>
+        {(search || filtreJournal || filtreStatut || dateDebut || dateFin) && (
+          <button onClick={() => { setSearch(''); setFiltreJournal(''); setFiltreStatut(''); setDateDebut(''); setDateFin(''); }}
+            className="text-xs text-blue-600 hover:underline">Réinitialiser</button>
+        )}
       </div>
 
       {/* Table écritures */}
       <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
-          <h3 className="font-semibold text-gray-900">Écritures comptables</h3>
-          <span className="text-xs text-gray-500">{ecritures.length} écriture(s)</span>
+        <div className="px-4 py-2.5 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="font-semibold text-gray-900 text-sm">Écritures comptables</h3>
+          <span className="text-xs text-gray-500">{filtered.length} écriture(s){search ? ' (filtrées)' : ''}</span>
         </div>
         {loading ? (
           <div className="p-8 text-center text-gray-400"><RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2" />Chargement...</div>
-        ) : ecritures.length === 0 ? (
-          <EmptyState message="Aucune écriture comptable" hint="Créez votre première écriture avec le bouton ci-dessus" />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            message={ecritures.length === 0 ? "Aucune écriture comptable" : "Aucun résultat"}
+            hint={ecritures.length === 0 ? 'Cliquez "Synchroniser" pour importer les écritures depuis vos factures et paiements' : 'Modifiez vos filtres pour voir plus de résultats'}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 text-sm">
               <thead className="bg-gray-50">
                 <tr>
-                  {['Date', 'Journal', 'N° Écriture', 'Pièce', 'Libellé', 'Débit', 'Crédit', 'Montant', 'Statut'].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>
+                  {['Date', 'Journal', 'Pièce', 'Libellé', 'Débit', 'Crédit', 'Montant', 'Statut'].map(h => (
+                    <th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {ecritures.map(e => (
-                  <tr key={e.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-gray-700">{new Date(e.date_ecriture).toLocaleDateString('fr-FR')}</td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-mono">
-                        {e.journal?.code || '—'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-500">{e.numero_ecriture || '—'}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{e.piece_reference || '—'}</td>
-                    <td className="px-4 py-3 text-gray-900 max-w-xs truncate">{e.libelle}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-500">{e.compte_debit || '—'}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-500">{e.compte_credit || '—'}</td>
-                    <td className="px-4 py-3 font-semibold text-right">{fmt(e.montant)} €</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUT_COLORS[e.statut] || 'bg-gray-100 text-gray-700'}`}>
-                        {STATUT_LABELS[e.statut] || e.statut}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map(e => {
+                  const JOURNAL_COLORS: Record<string, string> = {
+                    VTE: 'bg-green-50 text-green-700',
+                    RGL: 'bg-blue-50 text-blue-700',
+                    CAI: 'bg-yellow-50 text-yellow-700',
+                    OD: 'bg-gray-100 text-gray-600',
+                  };
+                  const jColor = JOURNAL_COLORS[e.journal?.type || ''] || 'bg-gray-100 text-gray-600';
+                  return (
+                    <tr key={e.id} className="hover:bg-gray-50">
+                      <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap text-xs">{new Date(e.date_ecriture).toLocaleDateString('fr-FR')}</td>
+                      <td className="px-3 py-2.5">
+                        <span className={`px-2 py-0.5 rounded text-xs font-mono font-medium ${jColor}`}>
+                          {e.journal?.code || '—'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-gray-500 text-xs font-mono">{e.piece_reference || '—'}</td>
+                      <td className="px-3 py-2.5 text-gray-900 max-w-xs truncate">{e.libelle}</td>
+                      <td className="px-3 py-2.5 font-mono text-xs">{e.compte_debit ? <span className="text-blue-700">{e.compte_debit}</span> : <span className="text-gray-300">—</span>}</td>
+                      <td className="px-3 py-2.5 font-mono text-xs">{e.compte_credit ? <span className="text-green-700">{e.compte_credit}</span> : <span className="text-gray-300">—</span>}</td>
+                      <td className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">{fmt(e.montant)} €</td>
+                      <td className="px-3 py-2.5">
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUT_COLORS[e.statut] || 'bg-gray-100 text-gray-700'}`}>
+                          {STATUT_LABELS[e.statut] || e.statut}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
+              <tfoot className="bg-gray-50 border-t-2 border-gray-200">
+                <tr className="font-semibold text-sm">
+                  <td colSpan={4} className="px-3 py-2.5 text-right text-gray-500">Totaux</td>
+                  <td className="px-3 py-2.5 text-blue-700 font-mono text-xs">{fmt(totalDebit)} €</td>
+                  <td className="px-3 py-2.5 text-green-700 font-mono text-xs">{fmt(totalCredit)} €</td>
+                  <td className="px-3 py-2.5 text-right">{fmt(filtered.reduce((s, e) => s + e.montant, 0))} €</td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
@@ -1011,34 +1152,73 @@ function FacturationSection({ hotelId, hotels }: { hotelId?: number; hotels: Hot
 // SECTION: Comptabilité Analytique
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function AnalytiqueSection({ hotelId }: { hotelId?: number }) {
-  const { centres, loading, create, update, remove } = useCentresAnalytiques(hotelId);
+function AnalytiqueSection({ hotelId, hotels }: { hotelId?: number; hotels: Hotel[] }) {
+  const [filters, setFilters] = useState<{ dateDebut?: string; dateFin?: string; categorie?: string; estRecurrente?: boolean }>({});
+  const { depenses, loading, summary, createDepense, deleteDepense, refetch } = useDepensesAnalytiques(hotelId, filters);
+  const { rooms } = useRooms(hotelId);
+  const { stats: factureStats } = useComptabiliteStats(hotelId);
   const [showForm, setShowForm] = useState(false);
-  const [editId, setEditId] = useState<number | null>(null);
-  const [form, setForm] = useState({ code: '', nom: '', type: 'etablissement' as CentreAnalytique['type'], budget: '' });
   const [msg, setMsg] = useState('');
+  const [activeView, setActiveView] = useState<'dashboard' | 'depenses'>('dashboard');
 
-  const handleSave = async () => {
-    if (!hotelId || !form.code || !form.nom) return;
+  // Revenus depuis les réservations existantes
+  const [revenus, setRevenus] = useState({ reservations: 0, prolongations: 0, factures: 0 });
+  useEffect(() => {
+    if (!hotelId) return;
+    (async () => {
+      const { data: resData } = await supabase
+        .from('reservations')
+        .select('prix, duree')
+        .eq('hotel_id', hotelId)
+        .in('statut', ['confirmed', 'CONFIRMEE', 'EN_COURS', 'TERMINEE', 'completed']);
+      const revRes = (resData || []).reduce((s: number, r: any) => s + (r.prix || 0) * (r.duree || 0), 0);
+
+      const { data: prolData } = await supabase
+        .from('reservation_prolongations')
+        .select('total, reservation_id, reservations!inner(hotel_id)')
+        .eq('reservations.hotel_id', hotelId);
+      const revProl = (prolData || []).reduce((s: number, p: any) => s + (p.total || 0), 0);
+
+      const revFact = factureStats.paiementsRecus || 0;
+      setRevenus({ reservations: revRes, prolongations: revProl, factures: revFact });
+    })();
+  }, [hotelId, factureStats.paiementsRecus]);
+
+  const totalRevenus = revenus.reservations + revenus.prolongations;
+  const marge = totalRevenus - summary.totalDepenses;
+  const margePercent = totalRevenus > 0 ? Math.round((marge / totalRevenus) * 100) : 0;
+
+  // Formulaire nouvelle dépense
+  const emptyForm = {
+    libelle: '', montant: '', categorie: CATEGORIES_DEPENSES[0], date_depense: new Date().toISOString().slice(0, 10),
+    chambre_id: '', reservation_id: '', fournisseur: '', notes: '',
+    est_recurrente: false, frequence: 'mensuelle' as const, date_debut_recurrence: '', date_fin_recurrence: '',
+  };
+  const [form, setForm] = useState(emptyForm);
+
+  const handleSubmit = async () => {
+    if (!hotelId || !form.libelle || !form.montant) return;
     try {
-      const payload = {
+      await createDepense({
         hotel_id: hotelId,
-        code: form.code,
-        nom: form.nom,
-        type: form.type,
-        budget: parseFloat(form.budget) || 0,
-        actif: true,
-      };
-      if (editId) {
-        await update(editId, payload);
-        setMsg('Centre mis à jour');
-      } else {
-        await create(payload);
-        setMsg('Centre créé');
-      }
+        date_depense: form.date_depense,
+        montant: parseFloat(form.montant),
+        categorie: form.categorie,
+        libelle: form.libelle,
+        notes: form.notes || null,
+        chambre_id: form.chambre_id ? parseInt(form.chambre_id) : null,
+        reservation_id: form.reservation_id ? parseInt(form.reservation_id) : null,
+        fournisseur: form.fournisseur || null,
+        est_recurrente: form.est_recurrente,
+        frequence: form.est_recurrente ? form.frequence : null,
+        date_debut_recurrence: form.est_recurrente ? (form.date_debut_recurrence || form.date_depense) : null,
+        date_fin_recurrence: form.est_recurrente && form.date_fin_recurrence ? form.date_fin_recurrence : null,
+        justificatif_url: null,
+        created_by: null,
+      });
+      setMsg('Dépense enregistrée');
       setShowForm(false);
-      setEditId(null);
-      setForm({ code: '', nom: '', type: 'etablissement', budget: '' });
+      setForm(emptyForm);
     } catch (e: unknown) {
       setMsg(e instanceof Error ? e.message : 'Erreur');
     } finally {
@@ -1046,103 +1226,291 @@ function AnalytiqueSection({ hotelId }: { hotelId?: number }) {
     }
   };
 
-  const budgetTotal = centres.reduce((s, c) => s + (c.budget || 0), 0);
+  // Groupement par catégorie
+  const parCategorie = depenses.reduce((acc, d) => {
+    acc[d.categorie] = (acc[d.categorie] || 0) + Number(d.montant);
+    return acc;
+  }, {} as Record<string, number>);
+
+  // Groupement par chambre
+  const parChambre = depenses.filter(d => d.chambre_id).reduce((acc, d) => {
+    const room = rooms.find(r => r.id === d.chambre_id);
+    const label = room ? room.numero : `#${d.chambre_id}`;
+    acc[label] = (acc[label] || 0) + Number(d.montant);
+    return acc;
+  }, {} as Record<string, number>);
+
+  const inp = "w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Comptabilité Analytique</h2>
-          <p className="text-sm text-gray-500">Centres de coûts et axes analytiques</p>
+          <p className="text-sm text-gray-500">Charges, revenus et rentabilité</p>
         </div>
-        <button onClick={() => { setShowForm(true); setEditId(null); setForm({ code: '', nom: '', type: 'etablissement', budget: '' }); }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm">
-          <Plus className="h-4 w-4" /> Nouveau centre
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex bg-gray-100 rounded-md p-0.5">
+            {[{ id: 'dashboard' as const, label: 'Tableau de bord' }, { id: 'depenses' as const, label: 'Dépenses' }].map(v => (
+              <button key={v.id} onClick={() => setActiveView(v.id)}
+                className={`px-3 py-1.5 text-xs rounded-md transition-colors ${activeView === v.id ? 'bg-white shadow-sm font-medium text-gray-900' : 'text-gray-500'}`}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => { setShowForm(true); setForm(emptyForm); }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm">
+            <Plus className="h-4 w-4" /> Dépense
+          </button>
+        </div>
       </div>
 
-      {msg && <div className="p-3 bg-green-50 text-green-700 rounded-md text-sm">{msg}</div>}
+      {msg && <div className="p-2.5 bg-green-50 text-green-700 rounded-md text-sm">{msg}</div>}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <KpiCard label="Centres actifs" value={`${centres.length}`} icon={BarChart3} color="blue" />
-        <KpiCard label="Budget total" value={`${fmt(budgetTotal)} €`} icon={DollarSign} color="green" />
-        <KpiCard label="Axes analytiques" value={`${centres.filter(c => c.type === 'projet').length} projets`} icon={TrendingUp} color="purple" />
+      {/* KPI */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <KpiCard label="Revenus" value={`${fmt(totalRevenus)} €`} icon={TrendingUp} color="green" />
+        <KpiCard label="Dépenses" value={`${fmt(summary.totalDepenses)} €`} icon={DollarSign} color="red" />
+        <KpiCard label="Marge" value={`${fmt(marge)} € (${margePercent}%)`} icon={BarChart3} color={marge >= 0 ? 'blue' : 'red'} />
+        <KpiCard label="Récurrentes" value={`${fmt(summary.depensesRecurrentes)} €`} icon={RefreshCw} color="orange" />
+        <KpiCard label="Ponctuelles" value={`${fmt(summary.depensesPonctuelles)} €`} icon={Receipt} color="purple" />
+        <KpiCard label="Encaissé" value={`${fmt(revenus.factures)} €`} icon={CreditCard} color="green" />
       </div>
 
+      {/* Filtres */}
+      <div className="flex items-center gap-3 flex-wrap bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm">
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs text-gray-500">Du</label>
+          <input type="date" value={filters.dateDebut || ''} onChange={e => setFilters(f => ({ ...f, dateDebut: e.target.value || undefined }))}
+            className="border border-gray-300 rounded px-2 py-1 text-xs" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <label className="text-xs text-gray-500">Au</label>
+          <input type="date" value={filters.dateFin || ''} onChange={e => setFilters(f => ({ ...f, dateFin: e.target.value || undefined }))}
+            className="border border-gray-300 rounded px-2 py-1 text-xs" />
+        </div>
+        <select value={filters.categorie || ''} onChange={e => setFilters(f => ({ ...f, categorie: e.target.value || undefined }))}
+          className="border border-gray-300 rounded px-2 py-1 text-xs">
+          <option value="">Toutes catégories</option>
+          {CATEGORIES_DEPENSES.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select value={filters.estRecurrente === undefined ? '' : filters.estRecurrente ? 'true' : 'false'}
+          onChange={e => setFilters(f => ({ ...f, estRecurrente: e.target.value === '' ? undefined : e.target.value === 'true' }))}
+          className="border border-gray-300 rounded px-2 py-1 text-xs">
+          <option value="">Toutes</option>
+          <option value="true">Récurrentes</option>
+          <option value="false">Ponctuelles</option>
+        </select>
+        {(filters.dateDebut || filters.dateFin || filters.categorie || filters.estRecurrente !== undefined) && (
+          <button onClick={() => setFilters({})} className="text-xs text-blue-600 hover:underline">Réinitialiser</button>
+        )}
+      </div>
+
+      {/* Formulaire nouvelle dépense */}
       {showForm && (
         <div className="bg-white rounded-lg border border-blue-200 p-4 space-y-3">
-          <h3 className="font-semibold text-gray-900">{editId ? 'Modifier' : 'Nouveau'} centre analytique</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Code *</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="HEBERG" />
+          <h3 className="font-semibold text-gray-900">Nouvelle dépense</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-gray-700 mb-1">Libellé *</label>
+              <input className={inp} value={form.libelle} onChange={e => setForm(f => ({ ...f, libelle: e.target.value }))} placeholder="Ex: Produits ménagers" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Nom *</label>
-              <input className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.nom} onChange={e => setForm(f => ({ ...f, nom: e.target.value }))} placeholder="Hébergement" />
+              <label className="block text-xs font-medium text-gray-700 mb-1">Montant (€) *</label>
+              <input type="number" step="0.01" className={inp} value={form.montant} onChange={e => setForm(f => ({ ...f, montant: e.target.value }))} placeholder="0.00" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Type</label>
-              <select className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as CentreAnalytique['type'] }))}>
-                <option value="etablissement">Établissement</option>
-                <option value="service">Service</option>
-                <option value="projet">Projet</option>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Date</label>
+              <input type="date" className={inp} value={form.date_depense} onChange={e => setForm(f => ({ ...f, date_depense: e.target.value }))} />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Catégorie</label>
+              <select className={inp} value={form.categorie} onChange={e => setForm(f => ({ ...f, categorie: e.target.value }))}>
+                {CATEGORIES_DEPENSES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Budget (€)</label>
-              <input type="number" className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" value={form.budget} onChange={e => setForm(f => ({ ...f, budget: e.target.value }))} />
+              <label className="block text-xs font-medium text-gray-700 mb-1">Chambre</label>
+              <select className={inp} value={form.chambre_id} onChange={e => setForm(f => ({ ...f, chambre_id: e.target.value }))}>
+                <option value="">— Aucune —</option>
+                {rooms.map(r => <option key={r.id} value={r.id}>{r.numero}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Fournisseur</label>
+              <input className={inp} value={form.fournisseur} onChange={e => setForm(f => ({ ...f, fournisseur: e.target.value }))} placeholder="Nom fournisseur" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">N° Réservation</label>
+              <input type="number" className={inp} value={form.reservation_id} onChange={e => setForm(f => ({ ...f, reservation_id: e.target.value }))} placeholder="ID" />
             </div>
           </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Notes</label>
+            <input className={inp} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Commentaire optionnel" />
+          </div>
+          {/* Récurrence */}
+          <div className="border-t pt-3 space-y-2">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={form.est_recurrente} onChange={e => setForm(f => ({ ...f, est_recurrente: e.target.checked }))}
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+              Dépense récurrente
+            </label>
+            {form.est_recurrente && (
+              <div className="grid grid-cols-3 gap-3 pl-6">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Fréquence</label>
+                  <select className={inp} value={form.frequence} onChange={e => setForm(f => ({ ...f, frequence: e.target.value as any }))}>
+                    <option value="hebdomadaire">Hebdomadaire</option>
+                    <option value="mensuelle">Mensuelle</option>
+                    <option value="trimestrielle">Trimestrielle</option>
+                    <option value="annuelle">Annuelle</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Début</label>
+                  <input type="date" className={inp} value={form.date_debut_recurrence} onChange={e => setForm(f => ({ ...f, date_debut_recurrence: e.target.value }))} />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Fin (optionnel)</label>
+                  <input type="date" className={inp} value={form.date_fin_recurrence} onChange={e => setForm(f => ({ ...f, date_fin_recurrence: e.target.value }))} />
+                </div>
+              </div>
+            )}
+          </div>
           <div className="flex gap-2 justify-end">
-            <button onClick={() => { setShowForm(false); setEditId(null); }} className="px-3 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50">Annuler</button>
-            <button onClick={handleSave} className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700">Enregistrer</button>
+            <button onClick={() => setShowForm(false)} className="px-3 py-1.5 text-sm border border-gray-300 rounded hover:bg-gray-50">Annuler</button>
+            <button onClick={handleSubmit} disabled={!form.libelle || !form.montant} className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50">Enregistrer</button>
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-200">
-          <h3 className="font-semibold text-gray-900">Centres analytiques</h3>
+      {/* Contenu principal */}
+      {activeView === 'dashboard' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Répartition par catégorie */}
+          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+              <h3 className="font-semibold text-gray-900 text-sm">Dépenses par catégorie</h3>
+              <span className="text-xs text-gray-400">{Object.keys(parCategorie).length} catégories</span>
+            </div>
+            <div className="p-4 space-y-2">
+              {Object.entries(parCategorie).sort((a, b) => b[1] - a[1]).map(([cat, montant]) => {
+                const pct = summary.totalDepenses > 0 ? Math.round((montant / summary.totalDepenses) * 100) : 0;
+                return (
+                  <div key={cat} className="flex items-center gap-3 text-sm">
+                    <span className="w-40 truncate text-gray-700">{cat}</span>
+                    <div className="flex-1 bg-gray-100 rounded-full h-2">
+                      <div className="bg-blue-500 h-2 rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-20 text-right font-medium text-gray-900">{fmt(montant)} €</span>
+                    <span className="w-10 text-right text-xs text-gray-400">{pct}%</span>
+                  </div>
+                );
+              })}
+              {Object.keys(parCategorie).length === 0 && <p className="text-center text-xs text-gray-400 py-4">Aucune dépense</p>}
+            </div>
+          </div>
+
+          {/* Répartition par chambre */}
+          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+              <h3 className="font-semibold text-gray-900 text-sm">Dépenses par chambre</h3>
+              <span className="text-xs text-gray-400">{Object.keys(parChambre).length} chambres</span>
+            </div>
+            <div className="p-4 space-y-2">
+              {Object.entries(parChambre).sort((a, b) => b[1] - a[1]).map(([ch, montant]) => {
+                const pct = summary.totalDepenses > 0 ? Math.round((montant / summary.totalDepenses) * 100) : 0;
+                return (
+                  <div key={ch} className="flex items-center gap-3 text-sm">
+                    <span className="w-20 font-mono text-gray-700">{ch}</span>
+                    <div className="flex-1 bg-gray-100 rounded-full h-2">
+                      <div className="bg-purple-500 h-2 rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-20 text-right font-medium text-gray-900">{fmt(montant)} €</span>
+                  </div>
+                );
+              })}
+              {Object.keys(parChambre).length === 0 && <p className="text-center text-xs text-gray-400 py-4">Aucune dépense rattachée à une chambre</p>}
+            </div>
+          </div>
+
+          {/* Détail des revenus */}
+          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden lg:col-span-2">
+            <div className="px-4 py-3 border-b border-gray-200">
+              <h3 className="font-semibold text-gray-900 text-sm">Sources de revenus</h3>
+            </div>
+            <div className="grid grid-cols-3 divide-x divide-gray-100">
+              <div className="p-4 text-center">
+                <p className="text-2xl font-bold text-green-600">{fmt(revenus.reservations)} €</p>
+                <p className="text-xs text-gray-500 mt-1">Réservations</p>
+              </div>
+              <div className="p-4 text-center">
+                <p className="text-2xl font-bold text-blue-600">{fmt(revenus.prolongations)} €</p>
+                <p className="text-xs text-gray-500 mt-1">Prolongations</p>
+              </div>
+              <div className="p-4 text-center">
+                <p className="text-2xl font-bold text-emerald-600">{fmt(revenus.factures)} €</p>
+                <p className="text-xs text-gray-500 mt-1">Encaissements</p>
+              </div>
+            </div>
+          </div>
         </div>
-        {loading ? (
-          <div className="p-6 text-center text-gray-400">Chargement...</div>
-        ) : centres.length === 0 ? (
-          <EmptyState message="Aucun centre analytique" hint="Créez vos centres de coûts pour affecter vos écritures" />
-        ) : (
-          <table className="min-w-full divide-y divide-gray-200 text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                {['Code', 'Nom', 'Type', 'Budget', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {centres.map(c => (
-                <tr key={c.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-mono font-semibold text-blue-700">{c.code}</td>
-                  <td className="px-4 py-3 font-medium">{c.nom}</td>
-                  <td className="px-4 py-3 capitalize">
-                    <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded text-xs">{c.type}</span>
-                  </td>
-                  <td className="px-4 py-3">{c.budget ? `${fmt(c.budget)} €` : '—'}</td>
-                  <td className="px-4 py-3 flex gap-2">
-                    <button onClick={() => { setEditId(c.id); setForm({ code: c.code, nom: c.nom, type: c.type, budget: String(c.budget || '') }); setShowForm(true); }}
-                      className="text-blue-600 hover:text-blue-800">
-                      <Edit className="h-4 w-4" />
-                    </button>
-                    <button onClick={() => { if (confirm('Désactiver ce centre ?')) remove(c.id); }}
-                      className="text-red-400 hover:text-red-600">
-                      <X className="h-4 w-4" />
-                    </button>
-                  </td>
+      ) : (
+        /* Liste des dépenses */
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+            <h3 className="font-semibold text-gray-900 text-sm">Dépenses ({depenses.length})</h3>
+          </div>
+          {loading ? (
+            <div className="p-6 text-center text-gray-400">Chargement...</div>
+          ) : depenses.length === 0 ? (
+            <EmptyState message="Aucune dépense" hint="Ajoutez une dépense pour commencer le suivi analytique" />
+          ) : (
+            <table className="min-w-full divide-y divide-gray-200 text-sm">
+              <thead className="bg-gray-50">
+                <tr>
+                  {['Date', 'Libellé', 'Catégorie', 'Chambre', 'Montant', 'Type', ''].map(h => (
+                    <th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {depenses.map(d => (
+                  <tr key={d.id} className="hover:bg-gray-50">
+                    <td className="px-3 py-2.5 text-gray-500 whitespace-nowrap">{new Date(d.date_depense).toLocaleDateString('fr-FR')}</td>
+                    <td className="px-3 py-2.5 font-medium text-gray-900">
+                      {d.libelle}
+                      {d.fournisseur && <span className="text-xs text-gray-400 ml-1">({d.fournisseur})</span>}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded text-xs">{d.categorie}</span>
+                    </td>
+                    <td className="px-3 py-2.5 text-gray-500">
+                      {d.chambre_id ? (rooms.find(r => r.id === d.chambre_id)?.numero || `#${d.chambre_id}`) : '—'}
+                    </td>
+                    <td className="px-3 py-2.5 font-semibold text-red-600 whitespace-nowrap">{fmt(Number(d.montant))} €</td>
+                    <td className="px-3 py-2.5">
+                      {d.est_recurrente ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-50 text-orange-700 rounded text-xs">
+                          <RefreshCw className="h-3 w-3" /> {d.frequence}
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 bg-gray-50 text-gray-500 rounded text-xs">Ponctuelle</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <button onClick={() => { if (confirm('Supprimer cette dépense ?')) deleteDepense(d.id); }}
+                        className="text-red-400 hover:text-red-600"><X className="h-4 w-4" /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }

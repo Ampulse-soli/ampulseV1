@@ -41,6 +41,7 @@ import { ReservationToPDFMapper, ReservationData } from '../../utils/reservation
 import { useReservationDocuments } from '../../hooks/useReservationDocuments';
 import { useReservationProlongations } from '../../hooks/useReservationProlongations';
 import { supabase } from '../../lib/supabase';
+import ReservationFacturation from '../features/ReservationFacturation';
 
 interface ReservationDetailPageProps {
   reservation: Reservation;
@@ -398,6 +399,51 @@ export default function ReservationDetailPage({
     'Fin de prise en charge': 'fin_prise_charge',
   };
 
+  // Prévisualise ou télécharge un document du processus (existant ou généré à la volée)
+  const handleProcessusDocAction = async (etapeLabel: string, mode: 'preview' | 'download') => {
+    const docType = PROCESSUS_TO_DOC_TYPE[etapeLabel];
+    if (!docType) return;
+
+    // Si un document existe déjà en DB, le régénérer depuis les variables sauvegardées
+    const docs = getDocumentsByType(docType);
+    if (docs.length > 0) {
+      return regenerateFromDoc(docs[0], mode);
+    }
+
+    // Sinon, générer à la volée depuis les données actuelles
+    const template = templates.find(t => t.type === docType);
+    if (!template) {
+      alert(`Template "${docType}" non trouvé`);
+      return;
+    }
+
+    setRegenerating(-1); // indicateur de chargement générique
+    try {
+      const enrichedData = await buildEnrichedData();
+      const variables = ReservationToPDFMapper.mapReservationToVariables(enrichedData, template);
+      if (!variables['numero_chambre'] && reservation.chambre) {
+        variables['numero_chambre'] = reservation.chambre;
+      }
+
+      if (mode === 'preview') {
+        const url = await PDFGenerator.previewPDF({ template, variables });
+        setPreviewUrl(url);
+        setPreviewDocName(etapeLabel);
+      } else {
+        await PDFGenerator.downloadPDF({
+          template,
+          variables,
+          filename: `${docType}_${reservation.id}_${reservation.usager}.pdf`,
+        });
+      }
+    } catch (error) {
+      console.error(`Erreur génération ${etapeLabel}:`, error);
+      alert('Erreur lors de la génération du document.');
+    } finally {
+      setRegenerating(null);
+    }
+  };
+
   const closePreview = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
@@ -432,82 +478,52 @@ export default function ReservationDetailPage({
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
+      {/* Header compact */}
       <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-start justify-between gap-6">
-
-            {/* Gauche : navigation + titre + statut */}
-            <div className="flex items-start gap-3 min-w-0">
-              <Button
-                variant="ghost"
-                size="sm"
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
                 onClick={() => router.back()}
-                className="flex items-center gap-1.5 mt-1 shrink-0 text-gray-500"
+                className="p-1.5 rounded-md hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Retour
-              </Button>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                  <h1 className="text-xl font-bold text-gray-900">
-                    Réservation #{reservation.id}
-                  </h1>
-                  <Badge className={`flex items-center gap-1 text-xs ${getStatusColor(reservation.statut)}`}>
-                    {getStatusIcon(reservation.statut)}
-                    <span>{reservation.statut}</span>
-                  </Badge>
-                </div>
-                <p className="text-sm text-gray-500 truncate">
-                  {reservation.usager} · {reservation.hotel}
-                </p>
+              </button>
+              <div className="flex items-center gap-2.5 min-w-0 text-sm leading-5">
+                <span className="text-base font-semibold text-gray-900 whitespace-nowrap leading-5">
+                  #{reservation.id}
+                </span>
+                <span className="text-gray-300">|</span>
+                <span className="text-gray-600 truncate">{reservation.usager}</span>
+                <span className="text-gray-300 hidden sm:inline">·</span>
+                <span className="text-gray-400 truncate hidden sm:inline">{reservation.hotel} — {reservation.chambre}</span>
+                <Badge className={`flex items-center gap-1 text-xs shrink-0 ${getStatusColor(reservation.statut)}`}>
+                  {getStatusIcon(reservation.statut)}
+                  <span>{reservation.statut}</span>
+                </Badge>
               </div>
             </div>
-
-            {/* Droite : actions de gestion */}
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                onClick={handleEditReservation}
-                variant="outline"
-                size="sm"
-                className="text-gray-700"
-              >
-                <Edit className="w-3.5 h-3.5 mr-1.5" />
-                Modifier
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button onClick={handleEditReservation} variant="ghost" size="sm" className="text-gray-500 h-8 px-2.5">
+                <Edit className="w-3.5 h-3.5 mr-1" />
+                <span className="hidden md:inline">Modifier</span>
               </Button>
-
               {reservation.statut === 'pending' && onConfirmReservation && (
-                <Button
-                  onClick={() => onConfirmReservation(reservation)}
-                  size="sm"
-                  className="bg-green-600 hover:bg-green-700 text-white"
-                >
-                  <CheckCircle className="w-3.5 h-3.5 mr-1.5" />
-                  Confirmer
+                <Button onClick={() => onConfirmReservation(reservation)} size="sm" className="bg-green-600 hover:bg-green-700 text-white h-8 px-2.5">
+                  <CheckCircle className="w-3.5 h-3.5 mr-1" />
+                  <span className="hidden md:inline">Confirmer</span>
                 </Button>
               )}
-
               {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && onChangeRoom && (
-                <Button
-                  onClick={() => onChangeRoom(reservation)}
-                  variant="outline"
-                  size="sm"
-                  className="text-purple-600 border-purple-200 hover:bg-purple-50"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5 mr-1.5" />
-                  Changer chambre
+                <Button onClick={() => onChangeRoom(reservation)} variant="ghost" size="sm" className="text-purple-600 h-8 px-2.5">
+                  <ArrowLeftRight className="w-3.5 h-3.5 mr-1" />
+                  <span className="hidden md:inline">Chambre</span>
                 </Button>
               )}
-
               {(reservation.statut === 'confirmed' || reservation.statut === 'pending') && onCancelReservation && (
-                <Button
-                  onClick={() => onCancelReservation(reservation)}
-                  variant="outline"
-                  size="sm"
-                  className="text-red-600 border-red-200 hover:bg-red-50"
-                >
-                  <XCircle className="w-3.5 h-3.5 mr-1.5" />
-                  Annuler
+                <Button onClick={() => onCancelReservation(reservation)} variant="ghost" size="sm" className="text-red-500 h-8 px-2.5">
+                  <XCircle className="w-3.5 h-3.5 mr-1" />
+                  <span className="hidden md:inline">Annuler</span>
                 </Button>
               )}
             </div>
@@ -588,6 +604,106 @@ export default function ReservationDetailPage({
               </CardContent>
             </Card>
 
+            {/* Documents générés + Prolongations — sous les détails */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Documents générés */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <FileCheck className="w-4 h-4" />
+                    Documents générés
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {generatedDocs.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {generatedDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex items-center justify-between p-2 bg-gray-50 rounded text-sm"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileCheck className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                            <span className="truncate text-gray-700">{doc.nom}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                            <button
+                              onClick={() => regenerateFromDoc(doc, 'preview')}
+                              disabled={regenerating === doc.id}
+                              className="p-1.5 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
+                              title="Prévisualiser"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => regenerateFromDoc(doc, 'download')}
+                              disabled={regenerating === doc.id}
+                              className="p-1.5 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
+                              title="Télécharger"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
+                            <span className="text-xs text-gray-400">
+                              {new Date(doc.date_generation).toLocaleDateString('fr-FR')}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-400 text-center py-2">
+                      Aucun document généré
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Historique prolongations */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Plus className="w-4 h-4" />
+                    Prolongations ({prolongations.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {prolongations.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {prolongations.map((p) => (
+                        <div key={p.id} className="flex items-center justify-between p-1.5 rounded bg-blue-50 text-xs">
+                          <div>
+                            <span className="font-medium">{new Date(p.date_debut).toLocaleDateString('fr-FR')} → {new Date(p.date_fin).toLocaleDateString('fr-FR')}</span>
+                            <span className="text-gray-500 ml-1">({p.nuits}n)</span>
+                            {p.changement_chambre && (
+                              <span className="text-purple-600 ml-1">→ {p.chambre_numero}</span>
+                            )}
+                          </div>
+                          <span className="font-semibold text-blue-700">{p.total}€</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between pt-1 border-t text-xs font-semibold">
+                        <span>Total prolongations</span>
+                        <span>{prolongations.reduce((s, p) => s + p.total, 0).toFixed(2)}€</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-400 text-center py-2">
+                      Aucune prolongation
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Facturation par périodes */}
+            <div id="section-facturation">
+              <ReservationFacturation
+                reservation={reservation}
+                operateur={operateur}
+                onFactureCreated={() => refreshDocuments()}
+              />
+            </div>
+
             {/* Processus — compact */}
             {processus && (
               <Card>
@@ -613,10 +729,6 @@ export default function ReservationDetailPage({
                       { label: 'Bon de prolongation', statut: processus.etapes.bonCommande.statut, num: processus.etapes.bonCommande.numero, montant: processus.etapes.bonCommande.montant, valid: 'valide' },
                       { label: 'Fin de prise en charge', statut: processus.etapes.facture.statut, num: processus.etapes.facture.numero, montant: processus.etapes.facture.montant, valid: 'payee' },
                     ].map((etape, i) => {
-                      const docType = PROCESSUS_TO_DOC_TYPE[etape.label];
-                      const docs = docType ? getDocumentsByType(docType) : [];
-                      const latestDoc = docs.length > 0 ? docs[0] : null;
-
                       return (
                         <div key={i} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-gray-50 text-sm">
                           <div className="flex items-center gap-2">
@@ -630,26 +742,22 @@ export default function ReservationDetailPage({
                           </div>
                           <div className="flex items-center gap-2">
                             {etape.montant && <span className="text-xs text-gray-500">{etape.montant}€</span>}
-                            {latestDoc && (
-                              <>
-                                <button
-                                  onClick={() => regenerateFromDoc(latestDoc, 'preview')}
-                                  disabled={regenerating === latestDoc.id}
-                                  className="p-1 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
-                                  title="Prévisualiser"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => regenerateFromDoc(latestDoc, 'download')}
-                                  disabled={regenerating === latestDoc.id}
-                                  className="p-1 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
-                                  title="Télécharger"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
+                            <button
+                              onClick={() => handleProcessusDocAction(etape.label, 'preview')}
+                              disabled={regenerating !== null}
+                              className="p-1.5 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
+                              title="Prévisualiser"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleProcessusDocAction(etape.label, 'download')}
+                              disabled={regenerating !== null}
+                              className="p-1.5 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
+                              title="Télécharger"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
                             <Badge className={`text-xs ${
                               etape.statut === etape.valid ? 'bg-green-100 text-green-800' :
                               etape.statut === 'refuse' || etape.statut === 'impayee' ? 'bg-red-100 text-red-800' :
@@ -712,97 +820,20 @@ export default function ReservationDetailPage({
                   )}
 
                   <Button
-                    onClick={handleGenerateInvoice}
+                    onClick={() => {
+                      // Scroll vers la section Facturation
+                      document.getElementById('section-facturation')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
                     size="sm"
                     className="w-full justify-start bg-green-600 hover:bg-green-700 text-white"
                   >
                     <Receipt className="w-4 h-4 mr-2" />
-                    Générer facture
+                    Facturation
                   </Button>
                 </div>
 
-                {/* Documents déjà générés */}
-                {generatedDocs.length > 0 && (
-                  <div className="border-t pt-3">
-                    <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                      Documents générés
-                    </h4>
-                    <div className="space-y-1.5">
-                      {generatedDocs.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="flex items-center justify-between p-2 bg-gray-50 rounded text-sm"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileCheck className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                            <span className="truncate text-gray-700">{doc.nom}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                            <button
-                              onClick={() => regenerateFromDoc(doc, 'preview')}
-                              disabled={regenerating === doc.id}
-                              className="p-1 rounded hover:bg-blue-100 text-blue-600 transition-colors disabled:opacity-50"
-                              title="Prévisualiser"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => regenerateFromDoc(doc, 'download')}
-                              disabled={regenerating === doc.id}
-                              className="p-1 rounded hover:bg-green-100 text-green-600 transition-colors disabled:opacity-50"
-                              title="Télécharger"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="text-xs text-gray-400">
-                              {new Date(doc.date_generation).toLocaleDateString('fr-FR')}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {generatedDocs.length === 0 && (
-                  <p className="text-xs text-gray-400 text-center pt-2 border-t">
-                    Aucun document généré
-                  </p>
-                )}
               </CardContent>
             </Card>
-
-            {/* Historique prolongations */}
-            {prolongations.length > 0 && (
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <Plus className="w-3.5 h-3.5" />
-                    Prolongations ({prolongations.length})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-1.5">
-                    {prolongations.map((p, i) => (
-                      <div key={p.id} className="flex items-center justify-between p-1.5 rounded bg-blue-50 text-xs">
-                        <div>
-                          <span className="font-medium">{new Date(p.date_debut).toLocaleDateString('fr-FR')} → {new Date(p.date_fin).toLocaleDateString('fr-FR')}</span>
-                          <span className="text-gray-500 ml-1">({p.nuits}n)</span>
-                          {p.changement_chambre && (
-                            <span className="text-purple-600 ml-1">→ {p.chambre_numero}</span>
-                          )}
-                        </div>
-                        <span className="font-semibold text-blue-700">{p.total}€</span>
-                      </div>
-                    ))}
-                    <div className="flex justify-between pt-1 border-t text-xs font-semibold">
-                      <span>Total prolongations</span>
-                      <span>{prolongations.reduce((s, p) => s + p.total, 0).toFixed(2)}€</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
 
             {/* Statistiques */}
             <Card>

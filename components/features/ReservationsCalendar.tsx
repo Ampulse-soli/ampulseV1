@@ -490,171 +490,98 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
           background: #f1f5f9;
         }
       `}</style>
-             <div className="flex items-center justify-between">
-         <div className="flex items-center space-x-2">
-           <Button variant="outline" onClick={goToToday}>
-             Aujourd'hui
-           </Button>
-         </div>
-       </div>
-
-      
-
       {/* Calendrier par type de chambre */}
-      <div className="space-y-6">
-                 {/* Sélection de type de chambre et filtres - Version optimisée */}
-         <Card className="shadow-sm border-gray-200">
-           <CardContent className="p-6">
-             <div className="flex flex-col lg:flex-row items-start lg:items-center gap-4">
-                               {/* Hôtel et type */}
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700 whitespace-nowrap">
-                      Type:
-                    </label>
-                    <select
-                      value={selectedRoomType}
-                      onChange={(e) => setSelectedRoomType(e.target.value)}
-                      className="text-sm p-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    >
-                      {getRoomTypes().map((roomType) => (
-                        <option key={roomType.value} value={roomType.value}>
-                          {roomType.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {selectedHotel && (
-                    <Badge variant="outline" className="text-xs">
-                      {getFilteredRooms(selectedHotel, selectedRoomType).length} chambres
-                    </Badge>
-                  )}
-                </div>
-
-               {/* Recherche par numéro */}
-               <div className="flex items-center gap-2 flex-1">
-                 <label className="text-sm font-medium text-gray-700 whitespace-nowrap">
-                   Recherche:
-                 </label>
-                 <div className="relative flex-1 max-w-xs">
-                   <input
-                     type="text"
-                     value={roomNumberFilter}
-                     onChange={(e) => setRoomNumberFilter(e.target.value)}
-                     placeholder="Numéro de chambre..."
-                     className="w-full text-sm p-2 pl-8 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                   />
-                   <Bed className="absolute left-2 top-2 h-4 w-4 text-gray-400" />
-                 </div>
-                 
-                 {roomNumberFilter && (
-                   <Button
-                     variant="ghost"
-                     size="sm"
-                     onClick={() => setRoomNumberFilter('')}
-                     className="h-8 w-8 p-0"
-                   >
-                     <X className="h-4 w-4" />
-                   </Button>
-                 )}
-               </div>
-
-                               {/* Filtres de disponibilité */}
-                <div className="flex items-center gap-2">
-                  <label className="text-sm font-medium text-gray-700 whitespace-nowrap">
-                    État:
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {availabilityFilters.map((filter) => (
-                      <Button
-                        key={filter.value}
-                        variant={availabilityFilter === filter.value ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setAvailabilityFilter(filter.value as AvailabilityFilter)}
-                        className="h-7 px-2 text-xs flex items-center gap-1"
-                      >
-                        <div className={`w-2 h-2 rounded-full ${filter.color}`}></div>
-                        <span>{filter.label}</span>
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Filtres actifs compacts */}
-                {(roomNumberFilter || availabilityFilter !== 'all') && (
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-gray-500">Actifs:</span>
-                    {roomNumberFilter && (
-                      <Badge variant="secondary" className="text-xs px-2 py-1">
-                        Ch.{roomNumberFilter}
-                      </Badge>
-                    )}
-                    {availabilityFilter !== 'all' && (
-                      <Badge variant="secondary" className="text-xs px-2 py-1">
-                        {availabilityFilters.find(f => f.value === availabilityFilter)?.label}
-                      </Badge>
-                    )}
-                  </div>
-                )}
-             </div>
-           </CardContent>
-         </Card>
+      <div className="space-y-4">
+        {/* Barre de filtres compacte — tout sur une ligne */}
+        <div className="flex items-center gap-3 flex-wrap bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm">
+          <Button variant="outline" size="sm" onClick={goToToday} className="h-7 px-2.5 text-xs shrink-0">
+            Aujourd'hui
+          </Button>
+          <span className="text-gray-300">|</span>
+          <select
+            value={selectedRoomType}
+            onChange={(e) => setSelectedRoomType(e.target.value)}
+            className="text-xs h-7 px-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+          >
+            {getRoomTypes().map((roomType) => (
+              <option key={roomType.value} value={roomType.value}>
+                {roomType.label}
+              </option>
+            ))}
+          </select>
+          {selectedHotel && (
+            <span className="text-xs text-gray-500">{getFilteredRooms(selectedHotel, selectedRoomType).length} ch.</span>
+          )}
+          <div className="relative">
+            <input
+              type="text"
+              value={roomNumberFilter}
+              onChange={(e) => setRoomNumberFilter(e.target.value)}
+              placeholder="N° chambre..."
+              className="text-xs h-7 w-28 pl-7 pr-2 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <Bed className="absolute left-2 top-1.5 h-3.5 w-3.5 text-gray-400" />
+            {roomNumberFilter && (
+              <button onClick={() => setRoomNumberFilter('')} className="absolute right-1 top-1.5 text-gray-400 hover:text-gray-600">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <span className="text-gray-300">|</span>
+          <div className="flex items-center gap-1">
+            {availabilityFilters.map((filter) => (
+              <button
+                key={filter.value}
+                onClick={() => setAvailabilityFilter(filter.value as AvailabilityFilter)}
+                className={`h-6 px-2 text-xs rounded-full flex items-center gap-1 transition-colors ${
+                  availabilityFilter === filter.value
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <div className={`w-1.5 h-1.5 rounded-full ${availabilityFilter === filter.value ? 'bg-white' : filter.color}`}></div>
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {selectedHotel ? (
           <>
-            {/* Navigation du calendrier par chambre */}
-            <Card className="shadow-lg border-gray-200 bg-gradient-to-r from-white to-gray-50">
-              <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-gray-200">
-                <div className="flex flex-col space-y-4 lg:flex-row lg:items-center lg:justify-between lg:space-y-0">
-                  <div className="flex items-center space-x-4">
-                    <Button variant="outline" size="sm" onClick={goToPreviousMonth} className="shadow-sm hover:shadow-md transition-shadow">
-                      <ChevronLeft className="h-4 w-4" />
-                      <span className="hidden sm:inline ml-1">Précédent</span>
-                    </Button>
-                    <h2 className="text-lg sm:text-xl font-bold capitalize text-gray-800 bg-white px-4 py-2 rounded-lg shadow-sm">{monthName}</h2>
-                    <Button variant="outline" size="sm" onClick={goToNextMonth} className="shadow-sm hover:shadow-md transition-shadow">
-                      <span className="hidden sm:inline mr-1">Suivant</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm bg-white p-3 rounded-lg shadow-sm border border-gray-100">
-                    <span className="text-xs font-medium text-gray-600 mr-2">Légende:</span>
-                    <div className="flex items-center space-x-2 px-2 py-1 bg-green-50 rounded-md">
-                      <div className="w-3 h-3 bg-green-400 rounded-full shadow-sm"></div>
-                      <span className="hidden sm:inline font-medium text-green-700">Libre</span>
-                      <span className="sm:hidden font-medium text-green-700">L</span>
-                    </div>
-                    <div className="flex items-center space-x-2 px-2 py-1 bg-blue-50 rounded-md">
-                      <div className="w-3 h-3 bg-blue-500 rounded-full shadow-sm"></div>
-                      <span className="hidden sm:inline font-medium text-blue-700">Ménage</span>
-                      <span className="sm:hidden font-medium text-blue-700">M</span>
-                    </div>
-                    <div className="flex items-center space-x-2 px-2 py-1 bg-orange-50 rounded-md">
-                      <div className="w-3 h-3 bg-orange-500 rounded-full shadow-sm"></div>
-                      <span className="hidden sm:inline font-medium text-orange-700">Maintenance</span>
-                      <span className="sm:hidden font-medium text-orange-700">Ma</span>
-                    </div>
-                    <div className="flex items-center space-x-2 px-2 py-1 bg-green-50 rounded-md">
-                      <div className="w-3 h-3 bg-green-600 rounded-full shadow-sm"></div>
-                      <span className="hidden sm:inline font-medium text-green-800">Check-in</span>
-                      <span className="sm:hidden font-medium text-green-800">In</span>
-                    </div>
-                    <div className="flex items-center space-x-2 px-2 py-1 bg-purple-50 rounded-md">
-                      <div className="w-3 h-3 bg-purple-500 rounded-full shadow-sm"></div>
-                      <span className="hidden sm:inline font-medium text-purple-700">Check-out</span>
-                      <span className="sm:hidden font-medium text-purple-700">Out</span>
-                    </div>
-                  </div>
+            {/* Calendrier par chambre */}
+            <Card className="shadow-sm border-gray-200">
+              <div className="flex items-center justify-between px-4 py-1.5 border-b border-gray-200 bg-gray-50">
+                <div className="flex items-center gap-1">
+                  <button onClick={goToPreviousMonth} className="p-1 rounded hover:bg-gray-200 text-gray-500">
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="text-sm font-semibold capitalize text-gray-800 min-w-[110px] text-center leading-none">{monthName}</span>
+                  <button onClick={goToNextMonth} className="p-1 rounded hover:bg-gray-200 text-gray-500">
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
-              </CardHeader>
+                <div className="flex items-center gap-3 text-xs text-gray-500">
+                  {[
+                    { color: 'bg-green-400', label: 'Libre' },
+                    { color: 'bg-blue-500', label: 'Ménage' },
+                    { color: 'bg-orange-500', label: 'Maint.' },
+                    { color: 'bg-green-600', label: 'In' },
+                    { color: 'bg-purple-500', label: 'Out' },
+                  ].map((item) => (
+                    <div key={item.label} className="flex items-center gap-1">
+                      <div className={`w-2 h-2 rounded-full ${item.color}`}></div>
+                      <span>{item.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <CardContent className="p-6">
                 {/* Conteneur responsive avec scroll horizontal et vertical */}
                 <div className="w-full border border-gray-200 rounded-lg overflow-hidden shadow-inner">
                   {/* Conteneur unique avec scroll horizontal ET vertical */}
                   <div
-                    className="overflow-scroll max-h-[450px] custom-scrollbar-calendar"
-                    style={{ maxHeight: '450px' }}
+                    className="overflow-scroll custom-scrollbar-calendar"
+                    style={{ maxHeight: 'calc(80vh - 160px)' }}
                   >
                     {/* Conteneur avec largeur minimale pour forcer le scroll horizontal */}
                     <div style={{ minWidth: `${160 + (dayHeaders.length * 56)}px` }}>
