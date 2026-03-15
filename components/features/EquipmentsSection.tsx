@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, Filter, Search, Wifi, Tv, Coffee, Car, Home, Users, Shield, Settings, X, Save, Building2, Check } from 'lucide-react';
+import { Plus, Edit2, Trash2, Filter, Search, Wifi, Tv, Coffee, Car, Home, Users, Shield, Settings, X, Save, Building2, Check, Bed, Bath, Dumbbell, Thermometer, Snowflake, Flame, Phone, Lock, Key, Sun, Wind, UtensilsCrossed, Baby, Sofa, Monitor, Headphones, Printer, Lamp, AirVent, Star, Droplets, Zap, Package } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -13,6 +13,45 @@ import { establishmentsApi } from '@/lib/api/establishments';
 import { useNotifications } from '@/hooks/useNotifications';
 import type { HotelEquipment, HotelEquipmentInsert } from '@/lib/supabase';
 import type { Establishment } from '@/lib/api/establishments';
+
+// Icon options for equipment
+const EQUIPMENT_ICONS = [
+  { name: 'wifi',        label: 'Wi-Fi',        Icon: Wifi },
+  { name: 'tv',          label: 'TV',            Icon: Tv },
+  { name: 'coffee',      label: 'Café',          Icon: Coffee },
+  { name: 'car',         label: 'Parking',       Icon: Car },
+  { name: 'shield',      label: 'Sécurité',      Icon: Shield },
+  { name: 'home',        label: 'Logement',      Icon: Home },
+  { name: 'users',       label: 'Personnes',     Icon: Users },
+  { name: 'settings',    label: 'Général',       Icon: Settings },
+  { name: 'bed',         label: 'Lit',           Icon: Bed },
+  { name: 'bath',        label: 'Salle de bain', Icon: Bath },
+  { name: 'dumbbell',    label: 'Sport',         Icon: Dumbbell },
+  { name: 'thermometer', label: 'Chauffage',     Icon: Thermometer },
+  { name: 'snowflake',   label: 'Climatisation', Icon: Snowflake },
+  { name: 'flame',       label: 'Feu / Chauffage', Icon: Flame },
+  { name: 'phone',       label: 'Téléphone',     Icon: Phone },
+  { name: 'lock',        label: 'Serrure',       Icon: Lock },
+  { name: 'key',         label: 'Accès',         Icon: Key },
+  { name: 'sun',         label: 'Lumineux',      Icon: Sun },
+  { name: 'wind',        label: 'Ventilation',   Icon: Wind },
+  { name: 'utensils',    label: 'Cuisine',       Icon: UtensilsCrossed },
+  { name: 'baby',        label: 'Bébé / Famille',Icon: Baby },
+  { name: 'sofa',        label: 'Salon',         Icon: Sofa },
+  { name: 'monitor',     label: 'Écran',         Icon: Monitor },
+  { name: 'headphones',  label: 'Audio',         Icon: Headphones },
+  { name: 'printer',     label: 'Imprimante',    Icon: Printer },
+  { name: 'airvent',     label: 'Aération',      Icon: AirVent },
+  { name: 'star',        label: 'Premium',       Icon: Star },
+  { name: 'droplets',    label: 'Eau',           Icon: Droplets },
+  { name: 'zap',         label: 'Électricité',   Icon: Zap },
+  { name: 'package',     label: 'Divers',        Icon: Package },
+];
+
+function getIconComponent(iconName?: string | null) {
+  const found = EQUIPMENT_ICONS.find(o => o.name === iconName);
+  return found?.Icon ?? null;
+}
 
 // Equipment categories with French labels and colors
 const EQUIPMENT_CATEGORIES = [
@@ -86,8 +125,10 @@ export default function EquipmentsSection({ selectedHotelId }: EquipmentsSection
     }
   };
 
-  // Get equipment icon
+  // Get equipment icon — prioritise the chosen icon, fallback to category icon
   const getEquipmentIcon = (equipment: HotelEquipment) => {
+    const byName = getIconComponent((equipment as any).icone);
+    if (byName) return byName;
     const category = EQUIPMENT_CATEGORIES.find(c => c.value === (equipment as any).categorie);
     return category ? category.icon : Settings;
   };
@@ -559,13 +600,32 @@ export default function EquipmentsSection({ selectedHotelId }: EquipmentsSection
 
               {/* Icône */}
               <div>
-                <Label htmlFor="icone">Icône (nom)</Label>
-                <Input
-                  id="icone"
-                  value={formData.icone}
-                  onChange={(e) => setFormData({ ...formData, icone: e.target.value })}
-                  placeholder="Ex: wifi, tv, coffee"
-                />
+                <Label>Icône</Label>
+                <div className="mt-2 grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 gap-1.5">
+                  {EQUIPMENT_ICONS.map(({ name, label, Icon }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, icone: formData.icone === name ? '' : name })}
+                      title={label}
+                      className={`flex flex-col items-center gap-1 p-2 rounded-lg border-2 transition-all ${
+                        formData.icone === name
+                          ? 'border-blue-600 bg-blue-50 text-blue-600'
+                          : 'border-gray-200 hover:border-gray-300 text-gray-500 hover:text-gray-700'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="text-xs leading-tight text-center truncate w-full">{label}</span>
+                    </button>
+                  ))}
+                </div>
+                {formData.icone && (
+                  <p className="mt-1.5 text-xs text-blue-600 flex items-center gap-1">
+                    {(() => { const I = getIconComponent(formData.icone); return I ? <I className="h-3 w-3" /> : null; })()}
+                    Icône sélectionnée : <strong>{formData.icone}</strong>
+                    <button type="button" onClick={() => setFormData({ ...formData, icone: '' })} className="ml-1 text-gray-400 hover:text-red-500">✕</button>
+                  </p>
+                )}
               </div>
 
               {/* Premium */}

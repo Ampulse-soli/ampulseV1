@@ -27,7 +27,9 @@ export default function GestionEtablissementPage() {
   const { addNotification } = useNotifications();
   
   // Trouver l'établissement sélectionné à partir de l'ID
-  const selectedEstablishment = establishments.find(e => e.id === selectedHotelId) || null;
+  const selectedEstablishment = establishments.find(e => e.id === selectedHotelId)
+    || availableHotels.find(e => e.id === selectedHotelId) as Establishment | undefined
+    || null;
 
   // Load establishments for global hotel selector
   useEffect(() => {
@@ -90,13 +92,13 @@ export default function GestionEtablissementPage() {
         );
       
       case 'categories':
-        return <RoomCategoriesSection selectedHotelId={selectedEstablishment?.id || null} />;
-      
+        return <RoomCategoriesSection selectedHotelId={selectedHotelId} />;
+
       case 'chambres':
-        return <RoomsSection selectedHotelId={selectedEstablishment?.id || null} />;
-      
+        return <RoomsSection selectedHotelId={selectedHotelId} />;
+
       case 'equipements':
-        return <EquipmentsSection selectedHotelId={selectedEstablishment?.id || null} />;
+        return <EquipmentsSection selectedHotelId={selectedHotelId} />;
       
       default:
         return <div>Page non trouvée</div>;

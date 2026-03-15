@@ -8,13 +8,19 @@ export interface ApiResponse<T> {
 }
 
 export const roomCategoriesApi = {
-  // Get all room categories
-  async getCategories(): Promise<ApiResponse<RoomCategory[]>> {
+  // Get all room categories, optionally filtered by hotel
+  async getCategories(hotelId?: number): Promise<ApiResponse<RoomCategory[]>> {
     try {
-      const { data, error } = await supabaseAdmin
+      let query = supabaseAdmin
         .from('room_categories')
         .select('*')
         .order('name', { ascending: true });
+
+      if (hotelId !== undefined) {
+        query = query.eq('hotel_id', hotelId);
+      }
+
+      const { data, error } = await query;
 
       if (error) throw error;
       return { data: data || [], error: null, success: true };
@@ -123,23 +129,35 @@ export const roomCategoriesApi = {
     }
   },
 
-  // Get categories with room count
-  async getCategoriesWithStats(): Promise<ApiResponse<(RoomCategory & { room_count: number })[]>> {
+  // Get categories with room count, optionally filtered by hotel
+  async getCategoriesWithStats(hotelId?: number): Promise<ApiResponse<(RoomCategory & { room_count: number })[]>> {
     try {
-      const { data: categories, error: catError } = await supabaseAdmin
+      let query = supabaseAdmin
         .from('room_categories')
         .select('*')
         .order('name', { ascending: true });
 
+      if (hotelId !== undefined) {
+        query = query.eq('hotel_id', hotelId);
+      }
+
+      const { data: categories, error: catError } = await query;
+
       if (catError) throw catError;
 
-      // Get room counts for each category
+      // Get room counts for each category, scoped to the hotel if provided
       const categoriesWithStats = await Promise.all(
         (categories || []).map(async (category) => {
-          const { count } = await supabaseAdmin
+          let roomQuery = supabaseAdmin
             .from('rooms')
             .select('*', { count: 'exact', head: true })
             .eq('category_id', category.id);
+
+          if (hotelId !== undefined) {
+            roomQuery = roomQuery.eq('hotel_id', hotelId);
+          }
+
+          const { count } = await roomQuery;
 
           return {
             ...category,

@@ -67,12 +67,12 @@ export default function RoomFormModal({
   // Charger les équipements disponibles pour l'hôtel de cette chambre
   const { equipments, loading: equipmentsLoading } = useHotelEquipmentCRUD(formData.hotel_id);
   
-  // Charger les catégories de chambres
+  // Charger les catégories de chambres filtrées par hôtel
   useEffect(() => {
     const fetchCategories = async () => {
       try {
         setCategoriesLoading(true);
-        const response = await roomCategoriesApi.getCategories();
+        const response = await roomCategoriesApi.getCategories(formData.hotel_id || undefined);
         if (response.success && response.data) {
           setCategories(response.data);
         }
@@ -82,9 +82,9 @@ export default function RoomFormModal({
         setCategoriesLoading(false);
       }
     };
-    
+
     fetchCategories();
-  }, []);
+  }, [formData.hotel_id]);
   
   // Filtrer et organiser les équipements actifs par catégorie
   const equipmentsByCategory = useMemo(() => {

@@ -1148,25 +1148,31 @@ export interface Database {
       room_categories: {
         Row: {
           id: number
+          hotel_id: number | null
           name: string
           capacity: number
           surface: number | null
+          icon: string | null
           created_at: string
           updated_at: string
         }
         Insert: {
           id?: number
+          hotel_id?: number | null
           name: string
           capacity: number
           surface?: number | null
+          icon?: string | null
           created_at?: string
           updated_at?: string
         }
         Update: {
           id?: number
+          hotel_id?: number | null
           name?: string
           capacity?: number
           surface?: number | null
+          icon?: string | null
           created_at?: string
           updated_at?: string
         }

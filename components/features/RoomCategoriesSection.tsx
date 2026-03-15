@@ -1,10 +1,41 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Users, Edit2, Trash2, Home, Check, Ruler, AlertCircle } from 'lucide-react';
+import { Plus, Users, Edit2, Trash2, Home, Check, Ruler, AlertCircle, Bed, Building, Star, Crown, Heart, Sofa, Coffee, Bath, Tv, Wifi, Key, Sun, Baby, Briefcase, TreePine, Mountain, Shield, Armchair, UtensilsCrossed, Dumbbell } from 'lucide-react';
 import { useNotifications } from '../../hooks/useNotifications';
 import { roomCategoriesApi } from '../../lib/api/roomCategories';
 import type { RoomCategory, RoomCategoryInsert, RoomCategoryUpdate } from '../../lib/supabase';
+
+const ICON_OPTIONS = [
+  { name: 'home', label: 'Logement', Icon: Home },
+  { name: 'bed', label: 'Chambre', Icon: Bed },
+  { name: 'building', label: 'Immeuble', Icon: Building },
+  { name: 'users', label: 'Groupe', Icon: Users },
+  { name: 'star', label: 'Standard', Icon: Star },
+  { name: 'crown', label: 'Premium', Icon: Crown },
+  { name: 'heart', label: 'Confort', Icon: Heart },
+  { name: 'sofa', label: 'Salon', Icon: Sofa },
+  { name: 'armchair', label: 'Studio', Icon: Armchair },
+  { name: 'coffee', label: 'Services', Icon: Coffee },
+  { name: 'bath', label: 'Salle de bain', Icon: Bath },
+  { name: 'tv', label: 'Multimédia', Icon: Tv },
+  { name: 'wifi', label: 'Connecté', Icon: Wifi },
+  { name: 'key', label: 'Accès', Icon: Key },
+  { name: 'sun', label: 'Lumineux', Icon: Sun },
+  { name: 'baby', label: 'Famille', Icon: Baby },
+  { name: 'briefcase', label: 'Professionnel', Icon: Briefcase },
+  { name: 'treepine', label: 'Extérieur', Icon: TreePine },
+  { name: 'mountain', label: 'Vue', Icon: Mountain },
+  { name: 'shield', label: 'Sécurisé', Icon: Shield },
+  { name: 'utensils', label: 'Cuisine', Icon: UtensilsCrossed },
+  { name: 'dumbbell', label: 'Sport', Icon: Dumbbell },
+];
+
+function CategoryIcon({ iconName, className }: { iconName?: string | null; className?: string }) {
+  const found = ICON_OPTIONS.find(o => o.name === iconName);
+  const Icon = found?.Icon ?? Home;
+  return <Icon className={className ?? 'h-4 w-4 text-gray-500'} />;
+}
 
 interface RoomCategoryWithStats extends RoomCategory {
   room_count?: number;
@@ -23,7 +54,8 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
   const [formData, setFormData] = useState<Partial<RoomCategory>>({
     name: '',
     capacity: 1,
-    surface: null
+    surface: null,
+    icon: null
   });
   const { addNotification } = useNotifications();
 
@@ -34,8 +66,8 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
   const loadCategories = async () => {
     try {
       setLoading(true);
-      const response = await roomCategoriesApi.getCategoriesWithStats();
-      
+      const response = await roomCategoriesApi.getCategoriesWithStats(selectedHotelId ?? undefined);
+
       if (response.success && response.data) {
         setCategories(response.data);
       } else {
@@ -57,7 +89,8 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
     setFormData({
       name: '',
       capacity: 2,
-      surface: 20
+      surface: 20,
+      icon: null
     });
     setIsEditing(false);
     setShowForm(true);
@@ -107,7 +140,8 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
         const updateData: RoomCategoryUpdate = {
           name: formData.name,
           capacity: formData.capacity,
-          surface: formData.surface
+          surface: formData.surface,
+          icon: formData.icon
         };
         response = await roomCategoriesApi.updateCategory(formData.id, updateData);
       } else {
@@ -115,7 +149,9 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
         const insertData: RoomCategoryInsert = {
           name: formData.name || '',
           capacity: formData.capacity || 1,
-          surface: formData.surface
+          surface: formData.surface,
+          icon: formData.icon,
+          hotel_id: selectedHotelId
         };
         response = await roomCategoriesApi.createCategory(insertData);
       }
@@ -124,7 +160,7 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
         await loadCategories();
         addNotification('success', `Catégorie ${isEditing ? 'mise à jour' : 'créée'} avec succès`);
         setShowForm(false);
-        setFormData({ name: '', capacity: 1, surface: null });
+        setFormData({ name: '', capacity: 1, surface: null, icon: null });
       } else {
         addNotification('error', response.error || `Erreur lors de ${isEditing ? 'la mise à jour' : 'la création'}`);
       }
@@ -136,7 +172,7 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
 
   const handleCancel = () => {
     setShowForm(false);
-    setFormData({ name: '', capacity: 1, surface: null });
+    setFormData({ name: '', capacity: 1, surface: null, icon: null });
   };
 
   const handleInputChange = (field: keyof RoomCategory, value: any) => {
@@ -204,7 +240,7 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
               </div>
             ) : categories.length === 0 ? (
               <div className="col-span-full text-center py-8 text-gray-500">
-                Aucune catégorie trouvée. Cliquez sur "Ajouter une catégorie" pour commencer.
+                Aucune catégorie pour cet établissement. Cliquez sur "Ajouter une catégorie" pour commencer.
               </div>
             ) : (
               categories.map((category) => (
@@ -220,7 +256,7 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
-                        <Home className="h-4 w-4 text-gray-500" />
+                        <CategoryIcon iconName={category.icon} />
                         <h3 className="font-medium text-gray-900">{category.name}</h3>
                         {selectedCategory?.id === category.id && (
                           <Check className="h-4 w-4 text-blue-600" />
@@ -341,6 +377,32 @@ export default function RoomCategoriesSection({ selectedHotelId }: RoomCategorie
                   Superficie en mètres carrés (optionnel)
                 </p>
               </div>
+            </div>
+
+            {/* Sélecteur d'icône */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Icône
+              </label>
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-11 gap-2">
+                {ICON_OPTIONS.map(({ name, label, Icon }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => handleInputChange('icon', formData.icon === name ? null : name)}
+                    title={label}
+                    className={`flex flex-col items-center gap-1 p-2 rounded-lg border-2 transition-all ${
+                      formData.icon === name
+                        ? 'border-blue-600 bg-blue-50 text-blue-600'
+                        : 'border-gray-200 hover:border-gray-300 text-gray-500'
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span className="text-xs leading-tight text-center truncate w-full">{label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-gray-500">Cliquez sur une icône pour la sélectionner (optionnel)</p>
             </div>
 
             <div className="flex justify-end gap-3">

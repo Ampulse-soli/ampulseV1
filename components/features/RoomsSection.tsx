@@ -39,8 +39,11 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
 
   useEffect(() => {
     loadEstablishments();
-    loadCategories();
   }, []);
+
+  useEffect(() => {
+    loadCategories();
+  }, [selectedHotelId]);
 
   useEffect(() => {
     loadRooms();
@@ -59,7 +62,7 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
 
   const loadCategories = async () => {
     try {
-      const response = await roomCategoriesApi.getCategories();
+      const response = await roomCategoriesApi.getCategories(selectedHotelId ?? undefined);
       if (response.success && response.data) {
         setCategories(response.data);
       }
@@ -139,8 +142,13 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
         response = await roomsApi.updateRoom(editingRoom.id, updateData);
       } else {
         // Création
+        if (!selectedHotelId) {
+          addNotification('error', 'Veuillez sélectionner un établissement avant de créer une chambre');
+          setModalLoading(false);
+          return;
+        }
         const createData = {
-          hotel_id: selectedHotelId || 1,
+          hotel_id: selectedHotelId!,
           numero: data.numero,
           prix: data.prix,
           statut: data.statut || 'disponible',
@@ -214,8 +222,8 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
   const getInitialModalData = () => {
     if (!editingRoom) {
       // Pour une nouvelle chambre, inclure l'hôtel sélectionné
-      return { 
-        hotel_id: selectedHotelId || establishments[0]?.id || 1,
+      return {
+        hotel_id: selectedHotelId || 0,
         equipment_ids: [], 
         images: [] 
       };
