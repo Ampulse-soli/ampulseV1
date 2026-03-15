@@ -313,8 +313,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Fallback: check any permission in this section
     const prefix = permissionKeyOrModule + '.';
-    for (const key of grantedPermissions) {
-      if (key.startsWith(prefix)) return true;
+    const permArray = Array.from(grantedPermissions);
+    for (let i = 0; i < permArray.length; i++) {
+      if (permArray[i].startsWith(prefix)) return true;
     }
     return false;
   };

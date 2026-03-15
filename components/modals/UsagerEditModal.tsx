@@ -399,7 +399,7 @@ export default function UsagerEditModal({
                       <div>
                         {getSelectedPrescripteur() ? (
                           <>
-                            <p className="font-medium">{getPrescripteurDisplayName(getSelectedPrescripteur())}</p>
+                            <p className="font-medium">{getPrescripteurDisplayName(getSelectedPrescripteur()!)}</p>
                             <p className="text-xs text-gray-500">
                               {getSelectedPrescripteur()?.client_type} - {getSelectedPrescripteur()?.numero_client}
                             </p>

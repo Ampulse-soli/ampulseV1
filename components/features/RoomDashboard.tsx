@@ -118,7 +118,7 @@ export default function RoomDashboard({ selectedHotel, onActionClick }: RoomDash
     return acc;
   }, {} as Record<string, { total: number; occupied: number }>);
 
-  const roomCategories = Object.entries(roomTypeStats).map(([type, stats], index) => ({
+  const roomCategoryStats = Object.entries(roomTypeStats).map(([type, stats], index) => ({
     name: type,
     count: stats.total,
     occupancy: stats.total > 0 ? Math.round((stats.occupied / stats.total) * 100) : 0,
@@ -198,7 +198,7 @@ export default function RoomDashboard({ selectedHotel, onActionClick }: RoomDash
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {renderBarChart(roomCategories)}
+            {renderBarChart(roomCategoryStats)}
           </CardContent>
         </Card>
 

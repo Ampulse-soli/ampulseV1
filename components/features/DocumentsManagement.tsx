@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { DocumentTemplate, DocumentVariable, DocumentType, CompanyConfig } from '../../types';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -105,19 +105,24 @@ export default function DocumentsManagement({
   const [configPreviewType, setConfigPreviewType] = useState<string>('facture');
   const [configPreviewOpen, setConfigPreviewOpen] = useState(false);
   const [hiddenSections, setHiddenSections] = useState<string[]>([]);
+  const configSavedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     try {
       const stored = localStorage.getItem(COMPANY_CONFIG_STORAGE_KEY);
       if (stored) setCompanyConfig(JSON.parse(stored));
     } catch {}
+    return () => {
+      if (configSavedTimeoutRef.current) clearTimeout(configSavedTimeoutRef.current);
+    };
   }, []);
 
   const handleCompanyConfigSave = () => {
     try {
       localStorage.setItem(COMPANY_CONFIG_STORAGE_KEY, JSON.stringify(companyConfig));
       setCompanyConfigSaved(true);
-      setTimeout(() => setCompanyConfigSaved(false), 3000);
+      if (configSavedTimeoutRef.current) clearTimeout(configSavedTimeoutRef.current);
+      configSavedTimeoutRef.current = setTimeout(() => setCompanyConfigSaved(false), 3000);
     } catch {}
   };
 
@@ -236,10 +241,8 @@ export default function DocumentsManagement({
       date_fin_prise_charge: '27 mars 2026',
       duree_totale: '7 nuits',
       motif_fin_charge: 'Fin de convention',
-      date_limite_liberation: '27/03/2026 à 12h00',
       observations: '',
       informations_complementaires: '',
-      numero_prolongation: 'PROL-2026-042',
       numero_bon_initial: 'BON-2026-042',
       ancienne_date_depart: '20/03/2026',
       nouvelle_date_depart: '27/03/2026',

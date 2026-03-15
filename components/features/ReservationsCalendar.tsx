@@ -179,7 +179,7 @@ export default function ReservationsCalendar({ reservations, hotels = [], select
         numero: room.numero,
         category_id: room.category_id,
         category_name: roomCategories?.find(cat => cat.id === room.category_id)?.name || 'Standard',
-        etage: room.etage || 1
+        etage: (room as any).etage || 1
       }));
     }
     return [];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Receipt,
   FileText,
@@ -22,6 +22,8 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Reservation, OperateurSocial } from '../../types';
+import { supabase, type FactureWithDetails } from '../../lib/supabase';
+import { generateFactureDocument } from '../../utils/factureDocumentGenerator';
 import {
   useReservationFacturation,
   type PeriodeFacturable,
@@ -88,6 +90,15 @@ export default function ReservationFacturation({
   const [confirmAvoir, setConfirmAvoir] = useState<number | null>(null);
   const [generating, setGenerating] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const msgTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (msgTimeoutRef.current) clearTimeout(msgTimeoutRef.current);
+    };
+  }, []);
 
   // Formulaire période personnalisée
   const [customForm, setCustomForm] = useState({
@@ -157,7 +168,8 @@ export default function ReservationFacturation({
       setMsg({ text: e instanceof Error ? e.message : 'Erreur création facture', type: 'error' });
     } finally {
       setGenerating(null);
-      setTimeout(() => setMsg(null), 5000);
+      if (msgTimeoutRef.current) clearTimeout(msgTimeoutRef.current);
+      msgTimeoutRef.current = setTimeout(() => setMsg(null), 5000);
     }
   };
 
@@ -197,7 +209,8 @@ export default function ReservationFacturation({
       setMsg({ text: e instanceof Error ? e.message : 'Erreur création facture', type: 'error' });
     } finally {
       setGenerating(null);
-      setTimeout(() => setMsg(null), 5000);
+      if (msgTimeoutRef.current) clearTimeout(msgTimeoutRef.current);
+      msgTimeoutRef.current = setTimeout(() => setMsg(null), 5000);
     }
   };
 
@@ -217,7 +230,36 @@ export default function ReservationFacturation({
       setMsg({ text: e instanceof Error ? e.message : 'Erreur création avoir', type: 'error' });
     } finally {
       setGenerating(null);
-      setTimeout(() => setMsg(null), 5000);
+      if (msgTimeoutRef.current) clearTimeout(msgTimeoutRef.current);
+      msgTimeoutRef.current = setTimeout(() => setMsg(null), 5000);
+    }
+  };
+
+  // ── Télécharger un PDF (facture ou avoir) ─────────────────────────────
+
+  const handleDownload = async (factureId: number) => {
+    setDownloading(factureId);
+    try {
+      const [factureRes, lignesRes, paiementsRes] = await Promise.all([
+        supabase.from('factures').select('*').eq('id', factureId).single(),
+        supabase.from('lignes_facture').select('*').eq('facture_id', factureId).order('ordre'),
+        supabase.from('paiements').select('*').eq('facture_id', factureId).order('date_paiement'),
+      ]);
+      if (factureRes.error || !factureRes.data) throw new Error('Facture introuvable');
+      if (lignesRes.error) throw new Error('Erreur chargement lignes facture');
+      if (paiementsRes.error) throw new Error('Erreur chargement paiements');
+      const data: FactureWithDetails = {
+        ...factureRes.data,
+        lignes: lignesRes.data || [],
+        paiements: paiementsRes.data || [],
+      };
+      await generateFactureDocument(data, reservation.hotel || 'Établissement');
+    } catch (e: unknown) {
+      setMsg({ text: e instanceof Error ? e.message : 'Erreur téléchargement PDF', type: 'error' });
+      if (msgTimeoutRef.current) clearTimeout(msgTimeoutRef.current);
+      msgTimeoutRef.current = setTimeout(() => setMsg(null), 5000);
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -448,6 +490,20 @@ export default function ReservationFacturation({
                     {f.type === 'avoir' ? '-' : ''}{fmt(Math.abs(f.montant_ttc))} €
                   </span>
                   <span className="text-[10px] text-gray-400">{fmtDate(f.date_emission)}</span>
+                  <Button
+                    onClick={() => handleDownload(f.id)}
+                    disabled={downloading === f.id}
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 w-6 p-0 text-gray-400 hover:text-blue-600"
+                    title={`Télécharger ${f.type === 'avoir' ? 'l\'avoir' : 'la facture'} ${f.numero}`}
+                  >
+                    {downloading === f.id ? (
+                      <Clock className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
+                  </Button>
                 </div>
               </div>
             ))}

@@ -1,5 +1,6 @@
-import { supabaseAdmin } from '../supabase';
-import type { Client, Referent, ConventionTarifaire, ClientCategory, CLIENT_TYPES } from '../supabase';
+import { supabaseAdmin, CLIENT_TYPES } from '../supabase';
+import type { Client, Referent, ConventionTarifaire, ClientCategory } from '../supabase';
+export type { Client };
 
 export interface ClientWithRelations extends Client {
   referents?: Referent[];

@@ -157,7 +157,7 @@ class RoomsCRUDTester {
 
         for (const syntheticRoom of syntheticRooms) {
           try {
-            const roomData: RoomInsert = {
+            const roomData = {
               hotel_id: hotel.id,
               numero: syntheticRoom.numero,
               category_id: syntheticRoom.category_id,
@@ -268,7 +268,7 @@ class RoomsCRUDTester {
 
       // Test 3: Filter by type
       for (const roomType of TEST_CONFIG.roomTypesToTest) {
-        const typeResult = await roomsApi.getRoomsByCategory(hotel.id, roomType)
+        const typeResult = await roomsApi.getRoomsByCategory(hotel.id, roomType as any)
         
         if (typeResult.success) {
           readTests[`type_${roomType}`] = {

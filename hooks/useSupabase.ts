@@ -1,13 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
-import { supabase, supabaseAdmin } from '@/lib/supabase'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { supabase, supabaseAdmin, CLIENT_TYPES } from '@/lib/supabase'
 import { useAuth } from './useAuth'
 import { logAuditEvent } from './useAuditLog'
-import type { 
-  Hotel, 
-  Room, 
-  Usager, 
-  OperateurSocial, 
-  Reservation, 
+import type {
+  Hotel,
+  Room,
+  Usager,
+  OperateurSocial,
+  Reservation,
   ConventionPrix,
   ProcessusReservation,
   Conversation,
@@ -17,7 +17,6 @@ import type {
   Notification,
   Client,
   ClientCategory,
-  CLIENT_TYPES,
   ClientWithDetails,
   ClientSearchResult,
   ClientStatistics,
@@ -796,7 +795,7 @@ export const useRooms = (hotelId?: number, options?: {
     const roomsByCategory: Record<string, number> = {}
     rooms.forEach(room => {
       if (room.category_id) {
-        const categoryName = getCategoryName ? getCategoryName(room.category_id) : `Category ${room.category_id}`
+        const categoryName = `Category ${room.category_id}`
         roomsByCategory[categoryName] = (roomsByCategory[categoryName] || 0) + 1
       }
     })
@@ -880,16 +879,20 @@ export const useRooms = (hotelId?: number, options?: {
     }
   }, [hotelId, enableRealTime])
 
+  // Keep a ref to fetchRooms so the interval always calls the latest version
+  const fetchRoomsRef = useRef(fetchRooms)
+  fetchRoomsRef.current = fetchRooms
+
   // Auto-refresh setup
   useEffect(() => {
     if (!autoRefresh) return
 
     const interval = setInterval(() => {
-      fetchRooms(true)
+      fetchRoomsRef.current(true)
     }, 30000) // Refresh every 30 seconds
 
     return () => clearInterval(interval)
-  }, [autoRefresh, hotelId, filters])
+  }, [autoRefresh])
 
   // Initial fetch
   useEffect(() => {
@@ -1601,11 +1604,15 @@ export const useClients = (options?: HookOptions) => {
     }
   }, [enableRealTime])
 
+  // Keep a ref to fetchClients so the interval always calls the latest version
+  const fetchClientsRef = useRef(fetchClients)
+  fetchClientsRef.current = fetchClients
+
   // Auto-refresh
   useEffect(() => {
     if (!autoRefresh) return
 
-    const interval = setInterval(fetchClients, refreshInterval)
+    const interval = setInterval(() => fetchClientsRef.current(), refreshInterval)
     return () => clearInterval(interval)
   }, [autoRefresh, refreshInterval])
 
@@ -2856,7 +2863,7 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
       // Add placeholder relations
       room: taskData.room_id ? { numero: 'Loading...', bed_type: 'simple' } : null,
       hotel: { nom: 'Loading...' }
-    }
+    } as MaintenanceTaskWithRelations
     
     // Set optimistic update flag to prevent fetchTasks from overwriting
     setHasOptimisticUpdates(true)
@@ -3309,7 +3316,7 @@ export function useIndividus(usagerId?: number) {
 
       if (statsError) throw statsError
 
-      return { data, error: null, success: true }
+      return { data: data as IndividuStats, error: null, success: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la récupération des statistiques'
       console.error('Error getting individu stats:', err)

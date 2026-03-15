@@ -11,6 +11,18 @@ import { Badge } from '../ui/badge';
 import { useHotelEquipmentCRUD } from '@/hooks/useSupabase';
 import type { HotelEquipment, HotelEquipmentInsert } from '@/lib/supabase';
 
+// Extended type for hotel equipment with joined equipment fields
+type HotelEquipmentExtended = HotelEquipment & {
+  nom?: string;
+  description?: string;
+  categorie?: string;
+  icone?: string;
+  couleur?: string;
+  est_premium?: boolean;
+  est_actif?: boolean;
+  ordre_affichage?: number;
+};
+
 interface HotelEquipmentManagementProps {
   hotelId: number;
   hotelName?: string;
@@ -30,7 +42,7 @@ const EQUIPMENT_CATEGORIES = [
 
 export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEquipmentManagementProps) {
   const [showAddModal, setShowAddModal] = useState(false);
-  const [editingEquipment, setEditingEquipment] = useState<HotelEquipment | null>(null);
+  const [editingEquipment, setEditingEquipment] = useState<HotelEquipmentExtended | null>(null);
   const [formData, setFormData] = useState<any>({
     nom: '',
     description: '',
@@ -53,9 +65,9 @@ export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEq
   } = useHotelEquipmentCRUD(hotelId);
 
   // Get equipment icon
-  const getEquipmentIcon = (equipment: HotelEquipment) => {
-    const iconName = (equipment as any).icone?.toLowerCase();
-    const categoryName = (equipment as any).categorie?.toLowerCase();
+  const getEquipmentIcon = (equipment: HotelEquipmentExtended) => {
+    const iconName = equipment.icone?.toLowerCase();
+    const categoryName = equipment.categorie?.toLowerCase();
     
     const iconMap: Record<string, any> = {
       wifi: Wifi,
@@ -78,7 +90,7 @@ export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEq
     }
     
     // Default icons by category
-    switch (equipment.categorie) {
+    switch (equipment.categorie as string) {
       case 'connectivity': return Wifi;
       case 'multimedia': return Tv;
       case 'comfort': return Home;
@@ -132,7 +144,7 @@ export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEq
   };
 
   // Handle edit
-  const handleEdit = (equipment: HotelEquipment) => {
+  const handleEdit = (equipment: HotelEquipmentExtended) => {
     setEditingEquipment(equipment);
     setFormData({
       nom: equipment.nom,
@@ -148,7 +160,7 @@ export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEq
   };
 
   // Handle delete
-  const handleDelete = async (equipment: HotelEquipment) => {
+  const handleDelete = async (equipment: HotelEquipmentExtended) => {
     if (confirm(`Êtes-vous sûr de vouloir supprimer "${equipment.nom}" ?`)) {
       try {
         await deleteEquipment(equipment.id);
@@ -193,12 +205,12 @@ export default function HotelEquipmentManagement({ hotelId, hotelName }: HotelEq
   }
 
   // Group equipments by category
-  const equipmentsByCategory = equipments.reduce((acc, equipment) => {
+  const equipmentsByCategory = (equipments as HotelEquipmentExtended[]).reduce((acc, equipment) => {
     const category = equipment.categorie || 'general';
     if (!acc[category]) acc[category] = [];
     acc[category].push(equipment);
     return acc;
-  }, {} as Record<string, HotelEquipment[]>);
+  }, {} as Record<string, HotelEquipmentExtended[]>);
 
   return (
     <div className="space-y-6">

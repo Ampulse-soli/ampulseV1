@@ -7,6 +7,7 @@ import { Plus, Building2, MapPin, Edit2, Trash2, Check } from 'lucide-react';
 import type { Establishment } from '@/lib/api/establishments';
 
 interface EstablishmentsSectionProps {
+  onEstablishmentUpdate?: () => Promise<void>;
   onEstablishmentSelect?: (establishment: Establishment) => void;
   currentSelectedId?: number | null;
 }

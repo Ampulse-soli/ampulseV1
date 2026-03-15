@@ -1,6 +1,6 @@
 // API simplifiée pour les tâches de maintenance avec optimistic updates
 import { supabase, supabaseAdmin } from '@/lib/supabase';
-import type { MaintenanceTaskWithRelations } from '@/lib/supabase';
+import type { MaintenanceTask, MaintenanceTaskWithRelations } from '@/lib/supabase';
 
 export interface ApiResponse<T> {
   data: T | null;
@@ -212,5 +212,5 @@ export async function quickUpdateTaskStatus(
     cancel: 'annulee'
   };
   
-  return updateMaintenanceTask(id, { statut: statusMap[action] }, userId);
+  return updateMaintenanceTask(id, { statut: statusMap[action] } as any, userId);
 }

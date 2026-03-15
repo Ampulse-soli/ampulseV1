@@ -154,11 +154,11 @@ export default function MaintenanceTasksTodoList({
       
       // Use the appropriate hook function based on action
       if (action === 'complete') {
-        result = await completeTask(taskId);
+        result = await completeTask!(taskId);
       } else if (action === 'start') {
-        result = await startTask(taskId);
+        result = await startTask!(taskId);
       } else if (action === 'cancel') {
-        result = await cancelTask(taskId);
+        result = await cancelTask!(taskId);
       }
 
       if (result?.success) {
@@ -185,7 +185,7 @@ export default function MaintenanceTasksTodoList({
 
     try {
       // Use the hook's delete function which handles optimistic updates
-      const result = await deleteTask(taskId);
+      const result = await deleteTask!(taskId);
 
       if (result.success) {
         addNotification('success', 'Tâche supprimée avec succès');
@@ -221,7 +221,7 @@ export default function MaintenanceTasksTodoList({
 
     try {
       // Use the hook's create function which handles optimistic updates
-      const result = await createTask(data);
+      const result = await createTask!(data);
       
       if (result.success) {
         addNotification('success', 'Tâche créée avec succès');
@@ -257,7 +257,7 @@ export default function MaintenanceTasksTodoList({
 
     try {
       // Use the hook's update function which handles optimistic updates
-      const result = await updateTask(taskId, data);
+      const result = await updateTask!(taskId, data);
       
       if (result.success) {
         addNotification('success', 'Tâche modifiée avec succès');

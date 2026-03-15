@@ -43,6 +43,14 @@ export default function ClientsSection() {
   const router = useRouter();
   const { addNotification } = useNotifications();
   const conventionPrixRef = useRef<ConventionPrixRef>(null);
+  const testDataTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (testDataTimeoutRef.current) clearTimeout(testDataTimeoutRef.current);
+    };
+  }, []);
   
   // View state
   const [activeView, setActiveView] = useState<'prescripteurs' | 'usagers'>('prescripteurs');
@@ -847,7 +855,8 @@ export default function ClientsSection() {
     }));
     setTestDataApplied(true);
     setFormDirty(true);
-    setTimeout(() => setTestDataApplied(false), 3000);
+    if (testDataTimeoutRef.current) clearTimeout(testDataTimeoutRef.current);
+    testDataTimeoutRef.current = setTimeout(() => setTestDataApplied(false), 3000);
   };
 
   const clearForm = () => {

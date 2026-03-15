@@ -1356,9 +1356,7 @@ export type EquipmentAssignmentInsert = Inserts<'equipment_assignments'>
 export type EquipmentAssignmentUpdate = Updates<'equipment_assignments'>
 
 // Backward compatibility types (deprecated - use EquipmentAssignment instead)
-export type HotelEquipment = EquipmentAssignment
-export type HotelEquipmentInsert = EquipmentAssignmentInsert
-export type HotelEquipmentUpdate = EquipmentAssignmentUpdate
+// HotelEquipment, HotelEquipmentInsert, HotelEquipmentUpdate are now defined as interfaces below
 export type RoomEquipment = EquipmentAssignment
 export type RoomEquipmentInsert = EquipmentAssignmentInsert
 export type RoomEquipmentUpdate = EquipmentAssignmentUpdate
@@ -1380,9 +1378,7 @@ export interface HotelEquipmentWithDetails extends EquipmentAssignment {
   equipment?: Equipment
 }
 
-export interface RoomEquipmentWithDetails extends EquipmentAssignment {
-  equipment?: Equipment
-}
+// RoomEquipmentWithDetails is defined below extending RoomEquipmentAssignment
 
 // Client types constants
 export const CLIENT_TYPES = ['Particulier', 'Entreprise', 'Association'] as const

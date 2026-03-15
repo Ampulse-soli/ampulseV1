@@ -134,8 +134,15 @@ export function useMigrationOnMount(usagerId?: number) {
  * Vérifie s'il y a des données à migrer pour un usager
  */
 export function hasLocalStorageDataToMigrate(usagerId: number): boolean {
-  const localData = getLocalStorageIndividuals(usagerId)
-  return localData.length > 0
+  try {
+    const storageKey = `usager_${usagerId}_individuals`;
+    const storedData = localStorage.getItem(storageKey);
+    if (!storedData) return false;
+    const localData = JSON.parse(storedData);
+    return Array.isArray(localData) && localData.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -205,3 +212,4 @@ export function clearAllLocalStorageIndividuals(): number {
  * Import React pour le hook personnalisé
  */
 import React from 'react'
+import { useIndividus } from '@/hooks/useIndividus'

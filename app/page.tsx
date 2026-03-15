@@ -204,13 +204,13 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
       
       try {
         // Charger les hôtels depuis Supabase (avec timeout pour éviter blocage)
-        const hotelsPromise = supabase.from('hotels').select('*').order('nom');
-        const hotelsResult = await Promise.race([
-          hotelsPromise,
-          new Promise<{ data: null; error: { message: string } }>((resolve) =>
-            setTimeout(() => resolve({ data: null, error: { message: 'Timeout' } }), 10000)
-          ),
-        ]);
+        const hotelsAbort = new AbortController();
+        const hotelsTimeoutId = setTimeout(() => hotelsAbort.abort(), 10000);
+        const hotelsPromise = supabase.from('hotels').select('*').order('nom').abortSignal(hotelsAbort.signal);
+        const hotelsResult = await hotelsPromise.then(
+          (res) => { clearTimeout(hotelsTimeoutId); return res; },
+          () => { clearTimeout(hotelsTimeoutId); return { data: null, error: { message: 'Timeout' } }; }
+        );
 
         if (hotelsResult.error || !hotelsResult.data) {
           const fallbackHotels = generateHotels();
@@ -237,13 +237,13 @@ function HomePage({ selectedHotel: selectedHotelProp, setSelectedHotel: setSelec
         }
 
         // Charger les opérateurs sociaux depuis Supabase
-        const operateursPromise = supabase.from('operateurs_sociaux').select('*').order('nom');
-        const operateursResult = await Promise.race([
-          operateursPromise,
-          new Promise<{ data: null; error: { message: string } }>((resolve) =>
-            setTimeout(() => resolve({ data: null, error: { message: 'Timeout' } }), 10000)
-          ),
-        ]);
+        const operateursAbort = new AbortController();
+        const operateursTimeoutId = setTimeout(() => operateursAbort.abort(), 10000);
+        const operateursPromise = supabase.from('operateurs_sociaux').select('*').order('nom').abortSignal(operateursAbort.signal);
+        const operateursResult = await operateursPromise.then(
+          (res) => { clearTimeout(operateursTimeoutId); return res; },
+          () => { clearTimeout(operateursTimeoutId); return { data: null, error: { message: 'Timeout' } }; }
+        );
 
         if (operateursResult.error || !operateursResult.data) {
           const fallbackOperateurs = generateOperateursSociaux();

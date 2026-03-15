@@ -524,7 +524,7 @@ export default function RoomsSection({ selectedHotelId }: RoomsSectionProps) {
           setEditingRoom(null);
         }}
         onSubmit={handleModalSubmit}
-        initialData={getInitialModalData()}
+        initialData={getInitialModalData() as any}
         isEditing={!!editingRoom}
         loading={modalLoading}
       />

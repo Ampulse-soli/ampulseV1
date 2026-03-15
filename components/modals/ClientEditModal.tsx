@@ -268,17 +268,17 @@ export default function ClientEditModal({
         ville: client.ville || '',
         code_postal: client.code_postal || '',
         siret: client.siret || '',
-        secteur_activite: client.secteur_activite || '',
-        nombre_employes: client.nombre_employes || undefined,
-        numero_agrement: client.numero_agrement || '',
-        nombre_adherents: client.nombre_adherents || undefined,
-        nombre_enfants: client.nombre_enfants || undefined,
+        secteur_activite: (client as any).secteur_activite || '',
+        nombre_employes: (client as any).nombre_employes || undefined,
+        numero_agrement: (client as any).numero_agrement || '',
+        nombre_adherents: (client as any).nombre_adherents || undefined,
+        nombre_enfants: (client as any).nombre_enfants || undefined,
         statut: client.statut || 'actif',
-        mode_paiement: client.mode_paiement || 'virement',
-        delai_paiement: client.delai_paiement || 30,
-        taux_tva: client.taux_tva || 20,
-        conditions_paiement: client.conditions_paiement || '',
-        notes: client.notes || ''
+        mode_paiement: (client as any).mode_paiement || 'virement',
+        delai_paiement: (client as any).delai_paiement || 30,
+        taux_tva: (client as any).taux_tva || 20,
+        conditions_paiement: (client as any).conditions_paiement || '',
+        notes: (client as any).notes || ''
       });
       setReferents(client.referents || []);
       setConventions(client.conventions || []);
@@ -461,7 +461,7 @@ export default function ClientEditModal({
 
                 // Transformer les données du format frontend au format backend
                 const conventionData = {
-                  client_id: response.data.id,
+                  client_id: response.data!.id,
                   category_id: parseInt(categoryPricing.categoryId),
                   hotel_id: 1, // TODO: Récupérer l'hôtel sélectionné
                   date_debut: new Date().toISOString().split('T')[0], // Date du jour

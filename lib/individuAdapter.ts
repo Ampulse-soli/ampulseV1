@@ -19,7 +19,7 @@ export function individuRowToIndividual(row: IndividuRow): Individual {
     sexe: row.sexe || undefined,
     telephone: row.telephone || undefined,
     email: row.email || undefined,
-    relation: row.relation || undefined,
+    relation: (row.relation || undefined) as any,
     isChefFamille: row.is_chef_famille, // Conversion snake_case → camelCase
   }
 }

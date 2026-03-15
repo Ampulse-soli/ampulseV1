@@ -8,7 +8,7 @@ export interface Individual {
   sexe?: 'M' | 'F' | 'Autre';
   telephone?: string;
   email?: string;
-  relation?: 'Conjoint' | 'Enfant' | 'Parent' | 'Frère/Sœur' | 'Grand-parent' | 'Autre';
+  relation?: 'Conjoint' | 'Enfant' | 'Parent' | 'Frère/Sœur' | 'Grand-parent' | 'Petit-enfant' | 'Autre';
   isChefFamille: boolean; // Toujours false pour les individus (chef = usager principal)
 }
 

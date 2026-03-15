@@ -151,7 +151,7 @@ export function generateSyntheticHotel(): SyntheticHotel {
     ville: city.ville,
     code_postal: city.codePostal,
     type_etablissement: faker.helpers.arrayElement(['hotel', 'residence', 'foyer', 'chrs', 'chr', 'autre']),
-    telephone: faker.phone.number('01########'),
+    telephone: (faker.phone as any).number('01########'),
     email: faker.internet.email({ provider: 'hotel-example.fr' }),
     site_web: faker.internet.url(),
     gestionnaire: faker.person.fullName(),
@@ -160,14 +160,14 @@ export function generateSyntheticHotel(): SyntheticHotel {
     tva_intracommunautaire: `FR${faker.string.numeric(11)}`,
     classement_etoiles: stars,
     directeur: faker.person.fullName(),
-    telephone_directeur: faker.phone.number('06########'),
+    telephone_directeur: (faker.phone as any).number('06########'),
     email_directeur: faker.internet.email({ provider: 'hotel-example.fr' }),
     capacite: totalRooms * 2,
     description: faker.lorem.paragraph(),
     check_in_time: faker.helpers.arrayElement(['14:00', '15:00', '16:00']),
     check_out_time: faker.helpers.arrayElement(['10:00', '11:00', '12:00']),
     parking_places: faker.number.int({ min: 5, max: 50 }),
-    surface_totale: faker.number.float({ min: 500, max: 5000, precision: 0.01 }),
+    surface_totale: faker.number.float({ min: 500, max: 5000, fractionDigits: 2 }),
     nombre_etages: faker.number.int({ min: 1, max: 10 }),
     chambres_total: totalRooms,
     chambres_occupees: occupiedRooms,
@@ -179,10 +179,10 @@ export function generateSyntheticHotel(): SyntheticHotel {
 export function generateSyntheticRoom(floorCount: number = 5): SyntheticRoom {
   const roomCategory = faker.helpers.arrayElement(roomCategories);
   const floor = faker.number.int({ min: 0, max: floorCount });
-  const roomNumber = `${floor}${faker.string.numeric(2, { allowLeadingZeros: true })}`;
+  const roomNumber = `${floor}${faker.string.numeric({ length: 2, allowLeadingZeros: true })}`;
   
   // Price variation based on floor and randomness
-  const priceVariation = faker.number.float({ min: 0.8, max: 1.3, precision: 0.01 });
+  const priceVariation = faker.number.float({ min: 0.8, max: 1.3, fractionDigits: 2 });
   const floorBonus = floor > 3 ? 1.1 : 1;
   const finalPrice = Math.round(roomCategory.basePrice * priceVariation * floorBonus);
   
@@ -195,10 +195,10 @@ export function generateSyntheticRoom(floorCount: number = 5): SyntheticRoom {
     category_id: roomCategory.id,
     category_name: roomCategory.name,
     prix: finalPrice,
-    statut: faker.helpers.weighted(
+    statut: (faker.helpers as any).weighted(
       ['disponible', 'occupee', 'maintenance'],
       [60, 35, 5]
-    ),
+    ) || faker.helpers.arrayElement(['disponible', 'occupee', 'maintenance']),
     description: `${roomCategory.name} ${faker.helpers.arrayElement(['confortable', 'moderne', 'récemment rénovée', 'spacieuse', 'élégante'])}`,
     floor: floor,
     room_size: roomCategory.size + faker.number.int({ min: -3, max: 5 }),
@@ -238,7 +238,7 @@ export function generateSyntheticEquipmentAssociation(): SyntheticEquipment {
     est_premium: equipment.premium,
     est_disponible: faker.datatype.boolean({ probability: 0.9 }),
     est_gratuit: isGratuit,
-    prix_supplement: !isGratuit ? faker.number.float({ min: 5, max: 50, precision: 0.01 }) : undefined
+    prix_supplement: !isGratuit ? faker.number.float({ min: 5, max: 50, fractionDigits: 2 }) : undefined
   };
 }
 
@@ -297,7 +297,7 @@ export function generateUpdateData(entityType: 'hotel' | 'room' | 'equipment') {
     case 'hotel':
       return {
         description: faker.lorem.paragraph(),
-        telephone: faker.phone.number('01########'),
+        telephone: (faker.phone as any).number('01########'),
         email: faker.internet.email({ provider: 'updated-hotel.fr' }),
         classement_etoiles: faker.number.int({ min: 1, max: 5 }),
         statut: faker.helpers.arrayElement(['ACTIF', 'INACTIF'])
@@ -305,7 +305,7 @@ export function generateUpdateData(entityType: 'hotel' | 'room' | 'equipment') {
     
     case 'room':
       return {
-        prix: faker.number.float({ min: 40, max: 300, precision: 0.01 }),
+        prix: faker.number.float({ min: 40, max: 300, fractionDigits: 2 }),
         statut: faker.helpers.arrayElement(['disponible', 'occupee', 'maintenance']),
         description: faker.lorem.sentence(),
         amenities: faker.helpers.arrayElements(commonAmenities, faker.number.int({ min: 3, max: 8 }))
@@ -315,7 +315,7 @@ export function generateUpdateData(entityType: 'hotel' | 'room' | 'equipment') {
       return {
         est_disponible: faker.datatype.boolean(),
         est_gratuit: faker.datatype.boolean(),
-        prix_supplement: faker.number.float({ min: 5, max: 100, precision: 0.01 }),
+        prix_supplement: faker.number.float({ min: 5, max: 100, fractionDigits: 2 }),
         description_specifique: faker.lorem.sentence()
       };
     

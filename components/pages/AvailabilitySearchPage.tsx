@@ -149,7 +149,7 @@ export default function AvailabilitySearchPage({
           isAvailable: roomData.is_available === true, // Use the database result
           nights,
           totalPrice
-        });
+        } as any);
       }
 
       // Sort results: available first, then by price

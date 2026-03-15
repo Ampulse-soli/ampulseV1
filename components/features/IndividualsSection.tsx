@@ -24,6 +24,8 @@ interface IndividualsSectionProps {
   usagerId?: number; // ID de l'usager pour lequel gérer les individus
   mainUsagerData?: {
     nom?: string;
+    prenom?: string;
+    date_naissance?: string;
     lieu_naissance?: string;
     telephone?: string;
     email?: string;
@@ -34,6 +36,8 @@ interface IndividualsSectionProps {
   // Props de compatibilité (optionnelles maintenant)
   individuals?: Individual[];
   onUpdateIndividuals?: (individuals: Individual[]) => void;
+  onIndividualsChange?: React.Dispatch<React.SetStateAction<Individual[]>>;
+  maxIndividuals?: number;
 }
 
 export default function IndividualsSection({

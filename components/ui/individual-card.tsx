@@ -14,9 +14,9 @@ import IndividualForm from './individual-form';
 interface IndividualCardProps {
   individual: Individual;
   isEditing: boolean;
-  onEdit: () => void;
-  onUpdate: (updates: Omit<Individual, 'id'>) => void;
-  onRemove: () => void;
+  onEdit?: () => void;
+  onUpdate?: (updates: Omit<Individual, 'id'>) => void;
+  onRemove?: () => void;
   onSetAsResponsible?: () => void;
   onCancelEdit: () => void;
   canBeResponsible?: boolean;
@@ -49,7 +49,7 @@ export default function IndividualCard({
         <CardContent className="pt-4">
           <IndividualForm
             individual={individual}
-            onSubmit={onUpdate}
+            onSubmit={onUpdate!}
             onCancel={onCancelEdit}
             autoFillFromMain={autoFillFromMain}
             isMainContact={individual.isChefFamille}

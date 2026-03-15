@@ -88,9 +88,9 @@ export default function RoomFormModal({
   
   // Filtrer et organiser les équipements actifs par catégorie
   const equipmentsByCategory = useMemo(() => {
-    const activeEquipments = equipments.filter(eq => eq.est_actif);
+    const activeEquipments = equipments.filter(eq => (eq as any).est_actif);
     return activeEquipments.reduce((acc, equipment) => {
-      const category = equipment.categorie || 'general';
+      const category = (equipment as any).categorie || 'general';
       if (!acc[category]) acc[category] = [];
       acc[category].push(equipment);
       return acc;
@@ -98,7 +98,7 @@ export default function RoomFormModal({
   }, [equipments]);
 
   // Fonction pour récupérer l'icône appropriée pour un équipement
-  const getEquipmentIcon = (equipment: HotelEquipment) => {
+  const getEquipmentIcon = (equipment: any) => {
     const iconName = equipment.icone?.toLowerCase();
     const categoryName = equipment.categorie?.toLowerCase();
     
@@ -479,7 +479,7 @@ export default function RoomFormModal({
                             {categoryLabels[category] || category}
                           </h4>
                           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                            {categoryEquipments.map(equipment => {
+                            {categoryEquipments.map((equipment: any) => {
                               const IconComponent = getEquipmentIcon(equipment);
                               return (
                                 <label 

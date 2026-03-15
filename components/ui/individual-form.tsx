@@ -70,7 +70,7 @@ export default function IndividualForm({
     const validationErrors = validateIndividual(individualForValidation);
     
     if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
+      setErrors(validationErrors as any);
       return;
     }
 

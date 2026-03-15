@@ -39,7 +39,7 @@ interface ModificationRecord {
   details?: string;
 }
 
-export default function ModificationHistory() {
+export default function ModificationHistory(_props?: { reservations?: any; agents?: any }) {
   // Filtres
   const [selectedReservation, setSelectedReservation] = useState<string>('all');
   const [selectedAgent, setSelectedAgent] = useState<string>('all');

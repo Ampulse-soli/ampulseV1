@@ -348,7 +348,7 @@ export default function ReservationsPage({
       setUseFallbackData(false);
       console.log('✅ [DEBUG] loadReservations completed successfully with real data');
       console.log('✅ [DEBUG] Fallback data is DISABLED - using real database data');
-    } catch (err) {
+    } catch (err: any) {
       console.error('💥 [DEBUG] Exception lors du chargement des réservations:', err);
       console.log('🔍 [DEBUG] Exception details:', {
         name: err.name,
@@ -532,7 +532,7 @@ export default function ReservationsPage({
                 }}
                 onSuccess={handleCreateReservationSuccess}
                 hotels={hotels}
-                operateurs={operateurs}
+                operateurs={operateurs as any}
               />
             )}
           </div>
@@ -718,7 +718,7 @@ export default function ReservationsPage({
         reservation_id: reservation.id,
       });
       console.log('✅ [DEBUG] Confirmation completed successfully');
-    } catch (error) {
+    } catch (error: any) {
       console.error('❌ [DEBUG] Error during confirmation:', error);
       alert(`Erreur lors de la confirmation: ${error.message || 'Erreur inconnue'}`);
     }
@@ -773,7 +773,7 @@ export default function ReservationsPage({
         reservation_id: reservation.id,
       });
       console.log('✅ [DEBUG] Cancellation completed successfully');
-    } catch (error) {
+    } catch (error: any) {
       console.error('❌ [DEBUG] Error during cancellation:', error);
       alert(`Erreur lors de l'annulation: ${error.message || 'Erreur inconnue'}`);
     }
@@ -927,7 +927,7 @@ export default function ReservationsPage({
         }}
         onSuccess={handleCreateReservationSuccess}
         hotels={hotels}
-        operateurs={operateurs}
+        operateurs={operateurs as any}
       />
     </div>
   );

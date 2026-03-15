@@ -159,6 +159,14 @@ export default function AvailabilityResults({
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const prescripteurInputRef = useRef<HTMLInputElement>(null);
   const prescripteurSuggestionsRef = useRef<HTMLDivElement>(null);
+  const navigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup navigation timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (navigationTimeoutRef.current) clearTimeout(navigationTimeoutRef.current);
+    };
+  }, []);
 
   // Calculate number of nights
   const nights = criteria.checkInDate && criteria.checkOutDate
@@ -201,6 +209,7 @@ export default function AvailabilityResults({
     const fetchConventionPrice = async () => {
       try {
         const categoryId = selectedRoom.category_id;
+        if (categoryId == null) { setConventionPrice(null); return; }
         const date = criteria.checkInDate;
         const month = new Date(date).getMonth() + 1;
         const result = await conventionsApi.getApplicablePrice(
@@ -485,9 +494,11 @@ export default function AvailabilityResults({
         handleBackToList();
         
         // Rediriger vers la liste des réservations après un court délai
-        setTimeout(() => {
+        const navTimeout = setTimeout(() => {
           window.location.href = '/?tab=reservations';
         }, 500);
+        // Store for potential cleanup
+        navigationTimeoutRef.current = navTimeout;
       } else {
         // Notification d'erreur détaillée
         addNotification('error', 'Échec de la création - Impossible d\'enregistrer la réservation. Réessayez.');
@@ -614,7 +625,7 @@ export default function AvailabilityResults({
                   className="inline-flex items-center gap-0.5 bg-gray-100 rounded px-1.5 py-0.5 text-xs"
                 >
                   {getEquipmentIcon('general')}
-                  {`Équipement ${equipment.equipment_id}`}
+                  {`Équipement ${(equipment as any).equipment_id || equipment.id}`}
                 </span>
               ))}
               {selectedRoom.equipmentDetails.length > 6 && (
@@ -1247,7 +1258,7 @@ export default function AvailabilityResults({
                             className="flex items-center gap-1 bg-gray-100 rounded-full px-2 py-1 text-xs"
                           >
                             {getEquipmentIcon('general')}
-                            <span>Équipement {equipment.equipment_id}</span>
+                            <span>Équipement {(equipment as any).equipment_id || equipment.id}</span>
                           </div>
                         ))}
                         {room.equipmentDetails.length > 6 && (

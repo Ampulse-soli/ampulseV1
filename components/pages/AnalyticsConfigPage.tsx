@@ -66,7 +66,7 @@ export default function AnalyticsConfigPage({ onBack }: AnalyticsConfigPageProps
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saved'>('idle');
 
-  const sections = [...new Set(DEFAULT_BLOCKS.map(b => b.section))];
+  const sections = Array.from(new Set(DEFAULT_BLOCKS.map(b => b.section)));
 
   const displayBlocks = [...localBlocks]
     .sort((a, b) => a.order - b.order)

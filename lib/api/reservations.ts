@@ -260,10 +260,10 @@ export const reservationsApi = {
     status: 'pending' | 'confirmed' | 'cancelled' | 'completed'
   ): Promise<ApiResponse<SimpleReservation>> {
     try {
-      const updateData: ReservationUpdate = {
+      const updateData = {
         statut: status,
         updated_at: new Date().toISOString()
-      }
+      } as ReservationUpdate
 
       const { data, error } = await supabaseAdmin
         .from('reservations')
@@ -407,11 +407,11 @@ export const reservationsApi = {
    */
   async cancelReservation(id: number, reason?: string): Promise<ApiResponse<SimpleReservation>> {
     try {
-      const updateData: ReservationUpdate = {
+      const updateData = {
         statut: 'cancelled',
         notes: reason ? `Cancelled: ${reason}` : 'Cancelled',
         updated_at: new Date().toISOString()
-      }
+      } as ReservationUpdate
 
       const { data, error } = await supabaseAdmin
         .from('reservations')

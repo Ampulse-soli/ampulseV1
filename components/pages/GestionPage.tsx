@@ -253,8 +253,8 @@ export default function GestionPage({ selectedHotel }: GestionPageProps) {
         return <ClientManagement 
           activeTab={clientManagementTab}
           onTabChange={setClientManagementTab}
-          selectedTypeForForm={selectedTypeForForm}
-          setSelectedTypeForForm={setSelectedTypeForForm}
+          selectedTypeForForm={selectedTypeForForm as any}
+          setSelectedTypeForForm={setSelectedTypeForForm as any}
         />;
       case 'gestion-factures':
         return <InvoiceManagement />;

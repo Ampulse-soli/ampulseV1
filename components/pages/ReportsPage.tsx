@@ -153,10 +153,10 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
   }));
 
   const mergedHotels = (() => {
-    const names = [...new Set([
+    const names = Array.from(new Set([
       ...current.reservationsByHotel.map(h => h.hotelNom),
       ...comparison.reservationsByHotel.map(h => h.hotelNom),
-    ])];
+    ]));
     return names.map(nom => {
       const c = current.reservationsByHotel.find(h => h.hotelNom === nom);
       const p = comparison.reservationsByHotel.find(h => h.hotelNom === nom);
@@ -171,10 +171,10 @@ export default function ReportsPage({ hotels = [], selectedHotelId, onConfigureC
   })();
 
   const mergedOperateurs = (() => {
-    const names = [...new Set([
+    const names = Array.from(new Set([
       ...current.operateurStats.map(o => o.nom),
       ...(compareEnabled ? comparison.operateurStats.map(o => o.nom) : []),
-    ])];
+    ]));
     return names.slice(0, 10).map(nom => ({
       nom,
       reservations: current.operateurStats.find(o => o.nom === nom)?.nbReservations ?? 0,

@@ -190,24 +190,24 @@ export function useAnalytics(
       const [hotelsRes, roomsRes, reservationsRes, maintenanceRes, operateursRes, clientsRes,
              facturesRes, paiementsRes] =
         await Promise.all([
-          supabase.from('hotels').select('id, nom'),
+          supabase.from('hotels').select('id, nom').limit(500),
           hotelId
-            ? supabase.from('rooms').select('id, hotel_id, statut, numero').eq('hotel_id', hotelId)
-            : supabase.from('rooms').select('id, hotel_id, statut, numero'),
+            ? supabase.from('rooms').select('id, hotel_id, statut, numero').eq('hotel_id', hotelId).limit(1000)
+            : supabase.from('rooms').select('id, hotel_id, statut, numero').limit(1000),
           hotelId
-            ? supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr)
-            : supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr),
+            ? supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000)
+            : supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000),
           hotelId
-            ? supabase.from('maintenance_tasks').select('id, hotel_id, room_id, statut, priorite, created_at').eq('hotel_id', hotelId)
-            : supabase.from('maintenance_tasks').select('id, hotel_id, room_id, statut, priorite, created_at'),
-          supabase.from('operateurs_sociaux').select('id, nom, commune'),
+            ? supabase.from('maintenance_tasks').select('id, hotel_id, room_id, statut, priorite, created_at').eq('hotel_id', hotelId).limit(1000)
+            : supabase.from('maintenance_tasks').select('id, hotel_id, room_id, statut, priorite, created_at').limit(1000),
+          supabase.from('operateurs_sociaux').select('id, nom, commune').limit(500),
           supabase.from('clients').select('id', { count: 'exact', head: true }),
           hotelId
-            ? supabase.from('factures').select('id, hotel_id, numero, client_nom, date_emission, date_echeance, montant_ht, montant_ttc, montant_paye, statut, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr)
-            : supabase.from('factures').select('id, hotel_id, numero, client_nom, date_emission, date_echeance, montant_ht, montant_ttc, montant_paye, statut, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr),
+            ? supabase.from('factures').select('id, hotel_id, numero, client_nom, date_emission, date_echeance, montant_ht, montant_ttc, montant_paye, statut, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000)
+            : supabase.from('factures').select('id, hotel_id, numero, client_nom, date_emission, date_echeance, montant_ht, montant_ttc, montant_paye, statut, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000),
           hotelId
-            ? supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr)
-            : supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr),
+            ? supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000)
+            : supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000),
         ]);
 
       const hotels = hotelsRes.data || [];

@@ -318,17 +318,17 @@ export default function NewPrescripteurPage({ initialData, mode = 'create' }: Ne
         ville: initialData.ville || '',
         code_postal: initialData.code_postal || '',
         siret: initialData.siret || '',
-        secteur_activite: initialData.secteur_activite || '',
-        nombre_employes: initialData.nombre_employes || undefined,
-        numero_agrement: initialData.numero_agrement || '',
-        nombre_adherents: initialData.nombre_adherents || undefined,
-        nombre_enfants: initialData.nombre_enfants || undefined,
+        secteur_activite: (initialData as any).secteur_activite || '',
+        nombre_employes: (initialData as any).nombre_employes || undefined,
+        numero_agrement: (initialData as any).numero_agrement || '',
+        nombre_adherents: (initialData as any).nombre_adherents || undefined,
+        nombre_enfants: (initialData as any).nombre_enfants || undefined,
         statut: initialData.statut || 'actif',
-        mode_paiement: initialData.mode_paiement || 'virement',
-        delai_paiement: initialData.delai_paiement || 30,
-        taux_tva: initialData.taux_tva || 20,
-        conditions_paiement: initialData.conditions_paiement || '',
-        notes: initialData.notes || ''
+        mode_paiement: (initialData as any).mode_paiement || 'virement',
+        delai_paiement: (initialData as any).delai_paiement || 30,
+        taux_tva: (initialData as any).taux_tva || 20,
+        conditions_paiement: (initialData as any).conditions_paiement || '',
+        notes: (initialData as any).notes || ''
       });
       setReferents(initialData.referents || []);
       setConventions(initialData.conventions || []);

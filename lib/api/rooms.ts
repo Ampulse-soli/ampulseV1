@@ -375,7 +375,8 @@ export const roomsApi = {
     maintenance_rooms: number
     occupancy_rate: number
     average_price: number
-    rooms_by_type: Record<string, number>
+    rooms_by_type?: Record<string, number>
+    rooms_by_category?: Record<string, number>
     rooms_by_floor: Record<string, number>
     potential_revenue: number
   }>> {

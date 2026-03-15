@@ -39,7 +39,7 @@ export async function createUsagerWithIndividuals(
 
   try {
     // ÉTAPE 1: Créer l'usager
-    const usagerResponse = await usagersApi.createUsager(formData);
+    const usagerResponse = await usagersApi.createUsager(formData as any);
     
     if (!usagerResponse.success || !usagerResponse.data) {
       return {
@@ -97,7 +97,7 @@ export async function updateUsager(
     const usagerResponse = await usagersApi.updateUsager(usagerId, {
       ...updates,
       prescripteur_id: prescripteur_id
-    });
+    } as any);
 
     if (!usagerResponse.success) {
       return {

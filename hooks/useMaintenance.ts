@@ -52,7 +52,7 @@ export function useMaintenance(hotelId?: number, roomId?: number, filters?: Main
     getTaskById,
     getTasksByRoom,
     getTasksByStatus,
-    refetch
+    fetchTasks: refetch
   } = useMaintenanceTasks(hotelId, roomId)
 
   // Filtrer les tâches selon les critères

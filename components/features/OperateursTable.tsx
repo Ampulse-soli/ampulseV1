@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -156,6 +156,14 @@ export default function OperateursTable({ operateurs, onOperateurSelect, onAddOp
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const editTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (editTimeoutRef.current) clearTimeout(editTimeoutRef.current);
+    };
+  }, []);
 
   // États pour l'édition complète
   const [editReferents, setEditReferents] = useState<Referent[]>([]);
@@ -255,7 +263,8 @@ export default function OperateursTable({ operateurs, onOperateurSelect, onAddOp
       if (data && data.success) {
         setEditSuccess('Client modifié avec succès !');
         await loadRealClients(); // Recharger les données
-        setTimeout(() => {
+        if (editTimeoutRef.current) clearTimeout(editTimeoutRef.current);
+        editTimeoutRef.current = setTimeout(() => {
           setIsEditing(false);
           setSelectedClient(null);
           setEditFormData({});
