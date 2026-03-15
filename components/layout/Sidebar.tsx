@@ -23,10 +23,10 @@ import {
   Users,
   CalendarCheck,
   CalendarDays,
-  BookOpen,
   ClipboardList
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useEstablishment } from '../../contexts/EstablishmentContext';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { establishmentsApi } from '../../lib/api/establishments';
@@ -60,6 +60,7 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
   const [showEstablishmentSelector, setShowEstablishmentSelector] = useState(false);
   const [availableEstablishments, setAvailableEstablishments] = useState<Establishment[]>([]);
   const { hasPermission } = useAuthContext();
+  const router = useRouter();
   
   // Use the establishment context
   const { selectedHotel, selectedHotelId, setSelectedHotelId, setAvailableHotels } = useEstablishment();
@@ -152,8 +153,8 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
       icon: Users,
       alwaysVisible: true
     },
-    { 
-      id: 'gestion-etablissement', 
+    {
+      id: 'gestion-etablissement',
       label: 'Gestion d\'établissement', 
       icon: Building, 
       alwaysVisible: true
@@ -178,8 +179,12 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
     return hasPermission(permKey);
   });
 
-  const handleTabClick = (tabId: string) => {
-    onTabChange(tabId);
+  const handleTabClick = (tabId: string, href?: string) => {
+    if (href) {
+      router.push(href);
+    } else {
+      onTabChange(tabId);
+    }
   };
 
 interface TabItem {
@@ -188,6 +193,7 @@ interface TabItem {
     icon: React.ComponentType<{ className?: string }>;
     alwaysVisible: boolean;
     hasSubmenu?: boolean;
+    href?: string;
     submenu?: Array<{
       id: string;
       label: string;
@@ -209,7 +215,7 @@ interface TabItem {
               ? 'bg-blue-500 text-white hover:bg-blue-600'
               : 'text-gray-700 hover:bg-gray-100'
           } ${isExpanded ? 'px-3 py-2' : 'px-2 py-3 justify-center'}`}
-          onClick={() => handleTabClick(tab.id)}
+          onClick={() => handleTabClick(tab.id, tab.href)}
           title={!isExpanded ? tab.label : undefined}
         >
           <Icon className={`${isExpanded ? 'h-4 w-4 mr-3' : 'h-5 w-5'}`} />
