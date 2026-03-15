@@ -129,32 +129,6 @@ export default function ComptabilitePage({
 
   return (
     <div className="flex flex-col h-full bg-gray-50">
-      {/* En-tête */}
-      <div className="bg-white border-b border-gray-200 px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Comptabilité</h1>
-            <p className="text-sm text-gray-500 mt-1">{hotel?.nom || 'Tous les établissements'}</p>
-          </div>
-          {!statsLoading && (
-            <div className="flex gap-6 text-sm">
-              <div className="text-center">
-                <p className="font-bold text-lg text-blue-600">{fmt(globalStats.chiffreAffairesMois)} €</p>
-                <p className="text-gray-500">CA ce mois</p>
-              </div>
-              <div className="text-center">
-                <p className="font-bold text-lg text-orange-500">{globalStats.facturesEnAttente}</p>
-                <p className="text-gray-500">Factures en attente</p>
-              </div>
-              <div className="text-center">
-                <p className="font-bold text-lg text-green-600">{globalStats.tauxRecouvrement}%</p>
-                <p className="text-gray-500">Taux recouvrement</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
       {/* Navigation interne */}
       <div className="bg-white border-b border-gray-200 px-6">
         <nav className="flex gap-1 overflow-x-auto">
