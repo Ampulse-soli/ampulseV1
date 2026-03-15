@@ -55,6 +55,7 @@ import type {
 import { useDepensesAnalytiques, CATEGORIES_DEPENSES, type DepenseAnalytique } from '../../hooks/useDepensesAnalytiques';
 import { useRooms } from '../../hooks/useSupabase';
 import FacturesGlobalView from '../features/FacturesGlobalView';
+import { generateFactureDocument } from '../../utils/factureDocumentGenerator';
 
 interface ComptabilitePageProps {
   hotels: Hotel[];
@@ -532,9 +533,19 @@ function JournauxSection({ hotelId }: { hotelId?: number }) {
   );
 }
 
-// ─── PDF Generator ──────────────────────────────────────────────────────────
+// ─── PDF Generator (source unique : utils/factureDocumentGenerator.ts) ──────
+// L'ancienne implémentation inline a été remplacée par generateFactureDocument()
+// importée depuis utils/factureDocumentGenerator.ts pour garantir un design
+// cohérent sur toute la plateforme.
 
 async function generateFacturePDF(data: FactureWithDetails, hotelNom: string) {
+  await generateFactureDocument(data, hotelNom);
+}
+
+// ─── Ancienne implémentation retirée ────────────────────────────────────────
+// La fonction ci-dessous n'est plus utilisée — conservée comme référence
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function _legacyGenerateFacturePDF(data: FactureWithDetails, hotelNom: string) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 

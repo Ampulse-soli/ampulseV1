@@ -105,14 +105,31 @@ export default function ReservationFacturation({
   ));
   const customMontant = customNuits * customForm.prix_nuit;
 
+  // ── Restriction : facturation uniquement pour périodes passées ou à venir
+  //    dans la limite de la date de fin du bon de réservation ────────────
+  const canFacturerPeriode = (periode: PeriodeFacturable): boolean => {
+    const today = new Date().toISOString().split('T')[0];
+    const dateFinReservation = reservation.dateDepart;
+    // Période passée (date_fin <= aujourd'hui) ou dans les limites du bon (date_fin <= date_depart)
+    return periode.date_fin <= today || periode.date_fin <= dateFinReservation;
+  };
+
+  const canFacturerCustom = (() => {
+    const today = new Date().toISOString().split('T')[0];
+    const dateFinReservation = reservation.dateDepart;
+    return customForm.date_fin <= today || customForm.date_fin <= dateFinReservation;
+  })();
+
   // ── Facturer une période ───────────────────────────────────────────────
 
   const handleFacturer = async (periode: PeriodeFacturable) => {
     setGenerating(periode.id);
     setMsg(null);
     try {
+      // La facture est adressée au prescripteur (opérateur social),
+      // avec mention de l'usager pris en charge
       const clientNom = operateur
-        ? `${operateur.organisation} — ${operateur.prenom} ${operateur.nom}`
+        ? operateur.organisation
         : reservation.usager;
 
       const params: CreateFacturePeriodeParams = {
@@ -126,8 +143,9 @@ export default function ReservationFacturation({
         prolongation_id: periode.prolongation_id,
         client_nom: clientNom,
         client_email: operateur?.email,
+        client_adresse: operateur?.adresse,
         operateur_id: reservation.operateur_id,
-        notes: `${periode.label} — Réservation #${reservation.id}`,
+        notes: `${periode.label} — Réservation #${reservation.id} — Usager pris en charge : ${reservation.usager}`,
       };
 
       const facture = await creerFacturePeriode(params);
@@ -150,7 +168,7 @@ export default function ReservationFacturation({
     setMsg(null);
     try {
       const clientNom = operateur
-        ? `${operateur.organisation} — ${operateur.prenom} ${operateur.nom}`
+        ? operateur.organisation
         : reservation.usager;
 
       const params: CreateFacturePeriodeParams = {
@@ -164,8 +182,9 @@ export default function ReservationFacturation({
         bon_commande_ref: customForm.type === 'bon_commande' ? customForm.bon_commande_ref : undefined,
         client_nom: clientNom,
         client_email: operateur?.email,
+        client_adresse: operateur?.adresse,
         operateur_id: reservation.operateur_id,
-        notes: customForm.notes || `${customForm.type === 'bon_commande' ? 'Bon de commande' : 'Période personnalisée'} — Réservation #${reservation.id}`,
+        notes: customForm.notes || `${customForm.type === 'bon_commande' ? 'Bon de commande' : 'Période personnalisée'} — Réservation #${reservation.id} — Usager pris en charge : ${reservation.usager}`,
       };
 
       const facture = await creerFacturePeriode(params);
@@ -279,6 +298,7 @@ export default function ReservationFacturation({
                 periode={periode}
                 generating={generating}
                 confirmAvoir={confirmAvoir}
+                canFacturer={canFacturerPeriode(periode)}
                 onFacturer={() => handleFacturer(periode)}
                 onAvoir={() => periode.periode_id && handleAvoir(periode.periode_id)}
                 onConfirmAvoir={() => setConfirmAvoir(periode.periode_id || null)}
@@ -338,6 +358,7 @@ export default function ReservationFacturation({
                   type="date"
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm"
                   value={customForm.date_fin}
+                  max={reservation.dateDepart}
                   onChange={e => setCustomForm(f => ({ ...f, date_fin: e.target.value }))}
                 />
               </div>
@@ -386,12 +407,16 @@ export default function ReservationFacturation({
               </div>
               <Button
                 onClick={handleFacturerCustom}
-                disabled={generating === 'custom' || customNuits <= 0}
+                disabled={generating === 'custom' || customNuits <= 0 || !canFacturerCustom}
                 size="sm"
                 className="bg-green-600 hover:bg-green-700 text-white text-xs"
+                title={!canFacturerCustom ? 'La date de fin dépasse la date du bon de réservation' : undefined}
               >
                 {generating === 'custom' ? 'Création...' : 'Facturer'}
               </Button>
+              {!canFacturerCustom && (
+                <span className="text-[10px] text-red-500">Date hors limites du bon</span>
+              )}
             </div>
           </div>
         )}
@@ -439,6 +464,7 @@ function PeriodeLine({
   periode,
   generating,
   confirmAvoir,
+  canFacturer,
   onFacturer,
   onAvoir,
   onConfirmAvoir,
@@ -447,6 +473,7 @@ function PeriodeLine({
   periode: PeriodeFacturable;
   generating: string | null;
   confirmAvoir: number | null;
+  canFacturer: boolean;
   onFacturer: () => void;
   onAvoir: () => void;
   onConfirmAvoir: () => void;
@@ -501,8 +528,8 @@ function PeriodeLine({
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-sm font-bold text-gray-800">{fmt(periode.montant_ht)} €</span>
 
-          {/* Non facturée → bouton Facturer */}
-          {!periode.facturee && periode.statut_periode !== 'avoir' && (
+          {/* Non facturée → bouton Facturer (seulement si période passée ou dans les limites du bon) */}
+          {!periode.facturee && periode.statut_periode !== 'avoir' && canFacturer && (
             <Button
               onClick={onFacturer}
               disabled={isGenerating}
@@ -512,6 +539,14 @@ function PeriodeLine({
               <Receipt className="w-3 h-3 mr-1" />
               {isGenerating ? '...' : 'Facturer'}
             </Button>
+          )}
+
+          {/* Période future hors limites du bon → badge non facturable */}
+          {!periode.facturee && periode.statut_periode !== 'avoir' && !canFacturer && (
+            <Badge className="text-[10px] px-1.5 py-0 bg-gray-100 text-gray-500 border border-gray-200">
+              <Clock className="w-3 h-3 mr-1" />
+              Non facturable
+            </Badge>
           )}
 
           {/* Facturée → Avoir */}

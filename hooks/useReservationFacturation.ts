@@ -378,6 +378,23 @@ export function useReservationFacturation(reservationId: number | undefined) {
       .single();
     if (avoirErr) throw avoirErr;
 
+    // Créer la ligne de facture pour l'avoir (montants négatifs)
+    const { error: ligneErr } = await supabase.from('lignes_facture').insert({
+      facture_id: avoir.id,
+      description: `Avoir — Hébergement ${periode.nuits} nuit(s) du ${new Date(periode.date_debut).toLocaleDateString('fr-FR')} au ${new Date(periode.date_fin).toLocaleDateString('fr-FR')} (annulation facture ${factureOriginale.numero})`,
+      quantite: periode.nuits,
+      prix_unitaire_ht: -periode.prix_nuit,
+      taux_tva_id: null,
+      taux_tva_valeur: periode.montant_tva && periode.montant_ht ? Math.round((periode.montant_tva / periode.montant_ht) * 100 * 100) / 100 : 10,
+      remise_pourcentage: 0,
+      montant_ht: -periode.montant_ht,
+      montant_tva: -periode.montant_tva,
+      montant_ttc: -periode.montant_ttc,
+      centre_analytique_id: null,
+      ordre: 0,
+    });
+    if (ligneErr) throw ligneErr;
+
     // Marquer la période comme avoir
     await supabase
       .from('factures_periodes')
