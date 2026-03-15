@@ -43,7 +43,6 @@ const getWorktreeInfo = async (): Promise<WorktreeInfo> => {
             return worktreeInfo
           }
         } catch (error) {
-          console.log('Could not fetch git info, trying other methods')
         }
         
         // Fallback to WorktreeIndicator
@@ -68,7 +67,6 @@ const getWorktreeInfo = async (): Promise<WorktreeInfo> => {
       }
     }
   } catch (error) {
-    console.log('Could not detect worktree, using master as default')
   }
   
   return worktreeInfo

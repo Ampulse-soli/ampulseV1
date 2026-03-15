@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
+import { useRealtimeSubscription } from './useRealtimeSubscription';
 
 // Types
 export interface AppModule {
@@ -127,30 +128,22 @@ export const useRolePermissions = (): UseRolePermissionsReturn => {
     loadData();
   }, [loadData]);
 
-  // Abonnement aux changements en temps réel
-  useEffect(() => {
-    const subscriptions = [
-      // Écouter les changements sur les rôles
-      supabase
-        .channel('roles_changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_roles' }, () => {
-          loadData();
-        })
-        .subscribe(),
+  // Abonnement aux changements en temps réel avec reconnexion automatique
+  useRealtimeSubscription({
+    channelName: 'roles_changes',
+    table: 'user_roles',
+    onchange: useCallback(() => {
+      loadData();
+    }, [loadData]),
+  });
 
-      // Écouter les changements sur les permissions
-      supabase
-        .channel('permissions_changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'role_permissions' }, () => {
-          loadData();
-        })
-        .subscribe()
-    ];
-
-    return () => {
-      subscriptions.forEach(sub => sub.unsubscribe());
-    };
-  }, [loadData]);
+  useRealtimeSubscription({
+    channelName: 'permissions_changes',
+    table: 'role_permissions',
+    onchange: useCallback(() => {
+      loadData();
+    }, [loadData]),
+  });
 
   // Fonctions de manipulation des rôles
   const createRole = async (role: Omit<UserRole, 'systeme'>): Promise<boolean> => {

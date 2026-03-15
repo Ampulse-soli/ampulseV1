@@ -335,17 +335,12 @@ export default function NewPrescripteurPage({ initialData, mode = 'create' }: Ne
       
       // Charger les conventions tarifaires depuis la nouvelle API
       if (initialData.id) {
-        console.log('[NewPrescripteurPage] Loading conventions for client ID:', initialData.id);
         conventionsApi.getClientConventions(initialData.id).then(result => {
-          console.log('[NewPrescripteurPage] API result:', result);
           if (result.success && result.data && result.data.length > 0) {
-            console.log('[NewPrescripteurPage] Conventions tarifaires chargées:', result.data);
             // Transform data for ConventionPrix component
             const transformedData = transformConventionData(result.data);
-            console.log('[NewPrescripteurPage] Données transformées pour ConventionPrix:', transformedData);
             setConventionPricingData(transformedData);
           } else {
-            console.log('[NewPrescripteurPage] Aucune convention trouvée pour ce client');
             setConventionPricingData([]);
           }
         }).catch(error => {
@@ -353,7 +348,6 @@ export default function NewPrescripteurPage({ initialData, mode = 'create' }: Ne
           setConventionPricingData([]);
         });
       } else {
-        console.log('[NewPrescripteurPage] Pas d\'ID client, pas de conventions à charger');
       }
     }
   }, [initialData]);
@@ -423,20 +417,13 @@ export default function NewPrescripteurPage({ initialData, mode = 'create' }: Ne
       let response;
       if (initialData?.id && isEditMode) {
         // Update existing client
-        console.log('Updating existing client:', initialData.id, formData);
-        console.log('Filtered client data for DB:', filteredClientData);
         response = await clientsApi.updateClient(initialData.id, filteredClientData);
-        console.log('Update API Response:', response);
       } else {
         // Create new client
-        console.log('Creating new client with formData:', formData);
-        console.log('Filtered client data for DB:', filteredClientData);
         response = await clientsApi.createClient(filteredClientData);
-        console.log('Create API Response:', response);
       }
 
       if (response.success && response.data?.id) {
-        console.log('Success - Client saved:', response.data);
         const clientId = response.data.id;
         
         // Sauvegarder les conventions tarifaires pour les entreprises et associations

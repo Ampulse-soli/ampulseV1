@@ -311,8 +311,6 @@ export default function NewReservationModal({
         throw new Error(`Erreur lors de la création de la réservation: ${reservationError.message}`);
       }
 
-      console.log('Réservation créée avec succès:', reservationData);
-
       // Auto-générer le bon de réservation
       if (reservationData?.id) {
         autoGenerateBonReservation(reservationData.id, reservationData as Record<string, unknown>).catch(() => {});

@@ -116,9 +116,7 @@ export function useMigrationOnMount(usagerId?: number) {
         result 
       })
 
-      if (result.success && result.migratedCount > 0) {
-        console.log(`✅ Migrated ${result.migratedCount} individuals for usager ${usagerId}`)
-      }
+      // Migration completed
     }
 
     performMigration()

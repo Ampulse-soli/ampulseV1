@@ -225,28 +225,18 @@ export default function ReservationsPage({
 
   const loadReservations = async () => {
     try {
-      console.log('🔍 [DEBUG] Starting loadReservations function');
       setLoading(true);
       setError(null);
       setUseFallbackData(false);
       
       // Vérifier d'abord si Supabase est accessible
-      console.log('🔍 [DEBUG] Testing Supabase connection...');
       const { data: testData, error: testError } = await supabase
         .from('reservations')
         .select('id')
         .limit(1);
 
-      console.log('🔍 [DEBUG] Test query result:', { testData, testError });
-
       if (testError) {
-        console.error('❌ [DEBUG] Erreur de connexion Supabase:', testError);
-        console.log('🔍 [DEBUG] Test error details:', {
-          message: testError.message,
-          details: testError.details,
-          hint: testError.hint,
-          code: testError.code
-        });
+        console.error('Erreur de connexion Supabase:', testError);
         setError(`Erreur de connexion: ${testError.message}`);
         // Force utilisation des vraies données, pas de fallback
         setUseFallbackData(false);
@@ -255,7 +245,6 @@ export default function ReservationsPage({
         return;
       }
 
-      console.log('✅ [DEBUG] Supabase connection successful, executing main query...');
       const { data, error } = await supabase
         .from('reservations')
         .select(`
@@ -266,16 +255,8 @@ export default function ReservationsPage({
         `)
         .order('date_arrivee', { ascending: false });
 
-      console.log('🔍 [DEBUG] Main query result:', { dataLength: data?.length, error });
-
       if (error) {
-        console.error('❌ [DEBUG] Erreur lors du chargement des réservations:', error);
-        console.log('🔍 [DEBUG] Main query error details:', {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code
-        });
+        console.error('Erreur lors du chargement des réservations:', error);
         setError(`Erreur de chargement: ${error.message}`);
         // Force utilisation des vraies données, pas de fallback
         setUseFallbackData(false);
@@ -283,9 +264,6 @@ export default function ReservationsPage({
         setLoading(false);
         return;
       }
-
-      console.log('✅ [DEBUG] Main query successful, transforming data...');
-      console.log('🔍 [DEBUG] Raw data sample:', data?.[0]);
 
       // Transformer les données pour correspondre au format attendu
       const transformedReservations: ReservationWithDetails[] = data?.map(reservation => ({
@@ -340,29 +318,16 @@ export default function ReservationsPage({
         } : undefined
       })) || [];
 
-      console.log('✅ [DEBUG] Data transformation completed, setting reservations...');
-      console.log('🔍 [DEBUG] Transformed reservations count:', transformedReservations.length);
-      console.log('🔍 [DEBUG] Transformed data sample:', transformedReservations[0]);
-      
       setReservations(transformedReservations);
       setUseFallbackData(false);
-      console.log('✅ [DEBUG] loadReservations completed successfully with real data');
-      console.log('✅ [DEBUG] Fallback data is DISABLED - using real database data');
     } catch (err: any) {
-      console.error('💥 [DEBUG] Exception lors du chargement des réservations:', err);
-      console.log('🔍 [DEBUG] Exception details:', {
-        name: err.name,
-        message: err.message,
-        stack: err.stack
-      });
+      console.error('Exception lors du chargement des réservations:', err);
       setError(err instanceof Error ? err.message : 'Erreur inconnue lors du chargement');
       // Force utilisation des vraies données, pas de fallback
       setUseFallbackData(false);
       setReservations([]);
-      console.log('❌ [DEBUG] Aucune réservation chargée suite à l\'exception');
     } finally {
       setLoading(false);
-      console.log('🔍 [DEBUG] loadReservations function completed');
     }
   };
 
@@ -379,14 +344,14 @@ export default function ReservationsPage({
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.warn('Erreur lors du chargement des processus, utilisation des données de fallback:', error);
+        // Erreur non-bloquante, fallback utilisé
         setProcessus(fallbackProcessus);
         return;
       }
 
       setProcessus(data || []);
     } catch (err) {
-      console.warn('Exception lors du chargement des processus, utilisation des données de fallback:', err);
+      // Exception non-bloquante, fallback utilisé
       setProcessus(fallbackProcessus);
     }
   };
@@ -464,7 +429,6 @@ export default function ReservationsPage({
             <AvailabilitySearchPage 
               selectedHotelId={hotels.find(h => h.nom === selectedHotel)?.id}
               onRoomSelect={(room, criteria) => {
-                console.log('Room selected from availability:', room, criteria);
                 // Gérer la sélection de chambre si nécessaire
               }}
             />
@@ -572,8 +536,6 @@ export default function ReservationsPage({
 
   const handleProlongationSubmit = async (prolongationData: any) => {
     try {
-      console.log('Prolongation soumise:', prolongationData);
-      
       if (!useFallbackData) {
         // TODO: Implémenter la logique de prolongation avec Supabase
       }
@@ -595,8 +557,6 @@ export default function ReservationsPage({
 
   const handleEndCareSubmit = async (endCareData: any) => {
     try {
-      console.log('Fin de prise en charge soumise:', endCareData);
-      
       if (!useFallbackData) {
         // TODO: Implémenter la logique de fin de prise en charge avec Supabase
       }
@@ -620,8 +580,6 @@ export default function ReservationsPage({
 
   const handleUpdateReservation = async (updatedReservation: ReservationWithDetails) => {
     try {
-      console.log('Réservation mise à jour:', updatedReservation);
-      
       if (!useFallbackData) {
         // TODO: Implémenter la logique de mise à jour avec Supabase
       }
@@ -637,8 +595,6 @@ export default function ReservationsPage({
 
   const handleDeleteReservation = async (reservation: ReservationWithDetails) => {
     try {
-      console.log('Réservation supprimée:', reservation);
-      
       if (!useFallbackData) {
         // TODO: Implémenter la logique de suppression avec Supabase
       }
@@ -653,13 +609,10 @@ export default function ReservationsPage({
   };
 
   const handleNewReservation = () => {
-    console.log('Création d\'une nouvelle réservation');
     setIsNewReservationModalOpen(true);
   };
 
   const handleCreateReservationSuccess = async () => {
-    console.log('Réservation créée avec succès');
-    
     // Recharger les données pour afficher la nouvelle réservation
     await loadReservations();
     await loadProcessus();
@@ -669,26 +622,17 @@ export default function ReservationsPage({
   };
 
   const handleEditReservation = (reservation: ReservationWithDetails) => {
-    console.log('Modification de la réservation:', reservation);
     setSelectedReservationForDetail(reservation);
   };
 
   const handleConfirmReservation = async (reservation: ReservationWithDetails) => {
     try {
-      console.log('🔄 [DEBUG] Starting confirmation for reservation:', reservation.id);
-      
       // Mise à jour optimiste de l'état local pour un feedback immédiat
-      console.log('⚡ [DEBUG] Applying optimistic update for confirmation...');
-      setReservations(prev => {
-        const updated = prev.map(r => 
-          r.id === reservation.id ? { ...r, statut: 'confirmed' } : r
-        );
-        console.log('📊 [DEBUG] Optimistic confirmation applied, new status:', updated.find(r => r.id === reservation.id)?.statut);
-        return updated;
-      });
-      
+      setReservations(prev => prev.map(r =>
+        r.id === reservation.id ? { ...r, statut: 'confirmed' } : r
+      ));
+
       if (!useFallbackData) {
-        console.log('🔄 [DEBUG] Updating reservation status to confirmed in database...');
         const { data, error } = await supabase
           .from('reservations')
           .update({ statut: 'confirmed' })
@@ -696,7 +640,7 @@ export default function ReservationsPage({
           .select();
 
         if (error) {
-          console.error('❌ [DEBUG] Database confirmation failed:', error);
+          console.error('Database confirmation failed:', error);
           // Rollback optimistic update on error
           setReservations(prev => prev.map(r => 
             r.id === reservation.id ? { ...r, statut: reservation.statut } : r
@@ -704,8 +648,6 @@ export default function ReservationsPage({
           throw error;
         }
 
-        console.log('✅ [DEBUG] Database confirmation successful:', data);
-        console.log('✅ [DEBUG] Optimistic update is consistent with database, no reload needed');
       }
 
       logAuditEvent({
@@ -717,30 +659,20 @@ export default function ReservationsPage({
         entity_label: `RES-${reservation.id}`,
         reservation_id: reservation.id,
       });
-      console.log('✅ [DEBUG] Confirmation completed successfully');
     } catch (error: any) {
-      console.error('❌ [DEBUG] Error during confirmation:', error);
+      console.error('Error during confirmation:', error);
       alert(`Erreur lors de la confirmation: ${error.message || 'Erreur inconnue'}`);
     }
   };
 
   const handleCancelReservation = async (reservation: ReservationWithDetails) => {
     try {
-      console.log('🔄 [DEBUG] Starting cancellation for reservation:', reservation.id);
-      console.log('📊 [DEBUG] Reservations count before cancellation:', reservations.length);
-      
       // Mise à jour optimiste de l'état local pour un feedback immédiat
-      console.log('⚡ [DEBUG] Applying optimistic update...');
-      setReservations(prev => {
-        const updated = prev.map(r => 
-          r.id === reservation.id ? { ...r, statut: 'cancelled' } : r
-        );
-        console.log('📊 [DEBUG] Optimistic update applied, cancelled reservation:', updated.find(r => r.id === reservation.id)?.statut);
-        return updated;
-      });
+      setReservations(prev => prev.map(r =>
+        r.id === reservation.id ? { ...r, statut: 'cancelled' } : r
+      ));
 
       if (!useFallbackData) {
-        console.log('🔄 [DEBUG] Updating reservation status to cancelled in database...');
         const { data, error } = await supabase
           .from('reservations')
           .update({ statut: 'cancelled' })
@@ -748,19 +680,14 @@ export default function ReservationsPage({
           .select();
 
         if (error) {
-          console.error('❌ [DEBUG] Database update failed:', error);
+          console.error('Database update failed:', error);
           // Rollback optimistic update on error
-          console.log('🔄 [DEBUG] Rolling back optimistic update due to error...');
           setReservations(prev => prev.map(r => 
             r.id === reservation.id ? { ...r, statut: reservation.statut } : r
           ));
           throw error;
         }
 
-        console.log('✅ [DEBUG] Database update successful:', data);
-        console.log('✅ [DEBUG] Optimistic update is consistent with database, no reload needed');
-      } else {
-        console.log('⚠️ [DEBUG] Running in fallback mode - optimistic update is final');
       }
 
       logAuditEvent({
@@ -772,9 +699,8 @@ export default function ReservationsPage({
         entity_label: `RES-${reservation.id}`,
         reservation_id: reservation.id,
       });
-      console.log('✅ [DEBUG] Cancellation completed successfully');
     } catch (error: any) {
-      console.error('❌ [DEBUG] Error during cancellation:', error);
+      console.error('Error during cancellation:', error);
       alert(`Erreur lors de l'annulation: ${error.message || 'Erreur inconnue'}`);
     }
   };
@@ -804,17 +730,14 @@ export default function ReservationsPage({
   };
 
   const handleViewDetails = (reservation: ReservationWithDetails) => {
-    console.log('Affichage des détails de la réservation:', reservation);
     setSelectedReservationForDetail(reservation);
   };
 
   const handleGenerateReport = () => {
-    console.log('Génération de rapport');
     // TODO: Implémenter la génération de rapport
   };
 
   const handleCheckAvailability = () => {
-    console.log('Vérification de disponibilité');
     // TODO: Implémenter la vérification de disponibilité
   };
 

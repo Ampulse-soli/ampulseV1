@@ -134,16 +134,6 @@ export default function ReservationsAvailability({ reservations, hotels, selecte
     }
 
     setLoadingRooms(true);
-    console.log('🔍 Recherche de chambres avec paramètres:', {
-      dates: `${searchDateRange.startDate} → ${searchDateRange.endDate}`,
-      hotel: searchHotel,
-      guests: numberOfGuests,
-      roomType: selectedRoomType,
-      characteristic: selectedCharacteristic,
-      roomNumber: searchRoomNumber,
-      rentalMode: rentalMode
-    });
-    
     try {
       // Trouver l'ID de l'hôtel si spécifié
       let hotelId = null;
@@ -176,7 +166,6 @@ export default function ReservationsAvailability({ reservations, hotels, selecte
         // En cas d'erreur, afficher un tableau vide plutôt que des données simulées
         setAvailableRooms([]);
       } else if (data && data.length > 0) {
-        console.log(`✅ Base de données a retourné ${data.length} chambres`);
         // Calculer le nombre de nuits pour le calcul du prix total
         const startDate = new Date(searchDateRange.startDate);
         const endDate = new Date(searchDateRange.endDate);
@@ -204,15 +193,12 @@ export default function ReservationsAvailability({ reservations, hotels, selecte
           filteredRooms = transformedRooms.filter((room: any) => room.capacity >= numberOfGuests);
         }
         
-        console.log(`📊 Après filtrage par capacité: ${filteredRooms.length} chambres disponibles`);
         setAvailableRooms(filteredRooms);
       } else if (data && data.length === 0) {
         // Si data est vide, aucune chambre trouvée
-        console.log('⚠️ Aucune chambre trouvée pour ces critères');
         setAvailableRooms([]);
       } else {
         // Si data est null/undefined
-        console.log('⚠️ Aucune donnée retournée par la base de données');
         setAvailableRooms([]);
       }
     } catch (error) {
@@ -440,7 +426,6 @@ export default function ReservationsAvailability({ reservations, hotels, selecte
     setIsQuickReservationModalOpen(false);
     setSelectedRoomForReservation(null);
     // Ici vous pourriez recharger les données ou afficher une notification
-    console.log('Réservation créée avec succès');
   };
 
   return (

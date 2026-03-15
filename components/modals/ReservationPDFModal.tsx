@@ -367,8 +367,6 @@ export default function ReservationPDFModal({
 
     try {
       const variables = ReservationToPDFMapper.mapReservationToVariables(reservationData, selectedTemplate);
-      console.log('Variables PDF générées:', variables);
-
       const options: PDFGenerationOptions = {
         template: selectedTemplate,
         variables,

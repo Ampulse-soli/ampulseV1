@@ -90,15 +90,11 @@ export default function EstablishmentsSection({ onEstablishmentSelect, currentSe
   };
 
   const handleDelete = async (id: number) => {
-    console.log('Suppression de l\'établissement avec ID:', id);
     if (!confirm('Êtes-vous sûr de vouloir supprimer cet établissement ?')) return;
 
     try {
-      console.log('Appel API de suppression...');
       // Utiliser la suppression hard (true) pour vraiment supprimer avec cascade
       const response = await establishmentsApi.deleteEstablishment(id, true);
-      console.log('Réponse de suppression:', response);
-      
       if (response.success && response.data) {
         const deletionResult = response.data;
         
@@ -152,7 +148,6 @@ export default function EstablishmentsSection({ onEstablishmentSelect, currentSe
           // Removed is_active and type_etablissement as they don't exist in the table
         };
         
-        console.log('Création établissement avec les données:', createData);
         response = await establishmentsApi.createEstablishment(createData as any);
       }
 

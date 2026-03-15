@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -143,6 +143,12 @@ export function useAnalytics(
 ) {
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const [periodLabel, setPeriodLabel] = useState('');
 
   const [kpis, setKpis] = useState<AnalyticsKPIs>({
@@ -209,6 +215,9 @@ export function useAnalytics(
             ? supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000)
             : supabase.from('paiements').select('id, facture_id, hotel_id, date_paiement, montant, moyen_paiement, statut, created_at').gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000),
         ]);
+
+      // Guard against state updates after unmount
+      if (!mountedRef.current) return;
 
       const hotels = hotelsRes.data || [];
       const rooms = roomsRes.data || [];
@@ -370,9 +379,10 @@ export function useAnalytics(
       );
 
       // ── Opérateurs sociaux (bar) ──────────────────────────────────────────
+      if (!mountedRef.current) return;
       const allResForOp = hotelId
-        ? await supabase.from('reservations').select('prescripteur').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr)
-        : await supabase.from('reservations').select('prescripteur').gte('created_at', dateFromStr).lte('created_at', dateToStr);
+        ? await supabase.from('reservations').select('prescripteur').eq('hotel_id', hotelId).gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000)
+        : await supabase.from('reservations').select('prescripteur').gte('created_at', dateFromStr).lte('created_at', dateToStr).limit(2000);
       const opResCount: Record<string, number> = {};
       (allResForOp.data || []).forEach(r => {
         const key = r.prescripteur || 'Non renseigné';
@@ -460,6 +470,7 @@ export function useAnalytics(
       );
 
       // ── Réservations récentes ─────────────────────────────────────────────
+      if (!mountedRef.current) return;
       const recentRes = await (hotelId
         ? supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur').eq('hotel_id', hotelId).order('created_at', { ascending: false }).limit(10)
         : supabase.from('reservations').select('id, hotel_id, chambre_id, statut, date_arrivee, date_depart, prescripteur').order('created_at', { ascending: false }).limit(10));
@@ -476,15 +487,31 @@ export function useAnalytics(
       );
 
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erreur chargement données');
+      if (mountedRef.current) {
+        setError(e instanceof Error ? e.message : 'Erreur chargement données');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [hotelId, periodDays, dateOffset, enabled]);
 
   useEffect(() => {
-    if (enabled) fetch();
-    else setLoading(false);
+    if (!enabled) { setLoading(false); return; }
+
+    let isCancelled = false;
+
+    const run = async () => {
+      await fetch();
+      // The fetch function handles its own state updates.
+      // If the component unmounted during fetch, further renders are harmless
+      // because React batches state updates, but we guard against stale updates.
+    };
+
+    run();
+
+    return () => { isCancelled = true; };
   }, [fetch, enabled]);
 
   return {

@@ -187,13 +187,11 @@ export default function ReservationDetailPage({
   };
 
   const handleEndCareSubmit = (endCareData: any) => {
-    console.log('Fin de prise en charge soumise:', endCareData);
     // Ici vous pouvez ajouter la logique pour mettre à jour la réservation
     setIsEndCareModalOpen(false);
   };
 
   const handleEditReservation = () => {
-    console.log('Modification de la réservation:', reservation);
     // Ici vous pouvez ouvrir un modal d'édition ou naviguer vers un formulaire
     // Pour l'instant, on affiche un message dans la console
     alert('Fonctionnalité de modification en cours de développement');

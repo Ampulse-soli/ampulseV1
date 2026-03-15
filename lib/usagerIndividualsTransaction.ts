@@ -150,8 +150,6 @@ async function saveIndividualsToDatabase(usagerId: number, individuals: Individu
     const storageKey = `usager_${usagerId}_individuals`;
     localStorage.removeItem(storageKey);
 
-    console.log(`✅ Saved ${individuInserts.length} individuals for usager ${usagerId}`);
-
   } catch (error) {
     console.error('Error saving individuals:', error);
     throw new Error(

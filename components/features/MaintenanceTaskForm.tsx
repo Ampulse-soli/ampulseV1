@@ -90,26 +90,19 @@ export default function MaintenanceTaskForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Debug logging
-    console.log('📋 MaintenanceTaskForm - handleSubmit called');
-    console.log('📋 Props: selectedRoomId=', selectedRoomId, ', currentHotelId=', currentHotelId);
-    
+
     if (!validateForm()) {
-      console.log('📋 Form validation failed');
       addNotification('error', 'Veuillez corriger les erreurs dans le formulaire');
       return;
     }
     
     if (!currentHotelId) {
-      console.log('📋 Missing currentHotelId');
       addNotification('error', 'ID d\'hôtel manquant - veuillez sélectionner un établissement');
       return;
     }
     
     // selectedRoomId is now optional - tasks can be general hotel tasks
     if (!selectedRoomId) {
-      console.log('📋 No room selected, creating hotel-level task');
     }
     
     setLoading(true);
@@ -124,8 +117,6 @@ export default function MaintenanceTaskForm({
         notes: formData.notes?.trim() || null,
         room_id: selectedRoomId || null  // Optional - can be null for hotel-level tasks
       };
-      
-      console.log('📋 Creating task with data:', taskData);
       
       const result = await createTask(taskData);
       

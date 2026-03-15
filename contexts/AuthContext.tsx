@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { User, Session } from '@supabase/supabase-js';
+import { getBaseUrl } from '../lib/utils';
 
 // Types
 export interface UserProfile {
@@ -262,7 +263,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setError(null);
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${typeof window !== 'undefined' ? window.location.origin : ''}/auth/callback`,
+        redirectTo: `${getBaseUrl()}/auth/callback`,
       });
       if (resetError) throw resetError;
     } catch (err: any) {

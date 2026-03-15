@@ -98,8 +98,6 @@ export default function Sidebar({ activeTab, onTabChange, features }: SidebarPro
   }, [showEstablishmentSelector]);
 
   const handleEstablishmentSelect = (establishment: Establishment) => {
-    console.log('🏨 Sidebar: Selecting establishment:', establishment.nom, 'ID:', establishment.id);
-    
     // Set as selected hotel in global context
     setSelectedHotelId(establishment.id);
     setShowEstablishmentSelector(false);

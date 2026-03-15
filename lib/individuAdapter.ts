@@ -136,7 +136,6 @@ export function clearLocalStorageIndividuals(usagerId: number): void {
   
   try {
     localStorage.removeItem(`usager_${usagerId}_individuals`)
-    console.log(`Cleared localStorage for usager ${usagerId}`)
   } catch (error) {
     console.warn('Error clearing localStorage:', error)
   }

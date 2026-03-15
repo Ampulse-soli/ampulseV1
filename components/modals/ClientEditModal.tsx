@@ -287,7 +287,6 @@ export default function ClientEditModal({
       if (client.id) {
         conventionsApi.getClientConventions(client.id).then(result => {
           if (result.success && result.data) {
-            console.log('Conventions tarifaires chargées:', result.data);
             // Les conventions tarifaires sont maintenant disponibles
             // Elles seront affichées dans la section dédiée
           }
@@ -370,12 +369,6 @@ export default function ClientEditModal({
 
     setLoading(true);
     try {
-      // Log the exact form data being sent
-      console.log('=== CLIENT FORM SUBMISSION DEBUG ===');
-      console.log('Full formData:', formData);
-      console.log('Client type:', formData.client_type);
-      console.log('Is new client:', !client?.id);
-      
       let response;
       
       if (client?.id) {
@@ -396,8 +389,6 @@ export default function ClientEditModal({
         if (formData.raison_sociale?.trim()) filteredUpdateData.raison_sociale = formData.raison_sociale.trim();
         if (formData.siret?.trim()) filteredUpdateData.siret = formData.siret.trim();
         
-        console.log('Updating client with ID:', client.id);
-        console.log('Filtered update data:', filteredUpdateData);
         response = await clientsApi.updateClient(client.id, filteredUpdateData);
       } else {
         // Create new client - Filter data to only include database fields
@@ -417,15 +408,10 @@ export default function ClientEditModal({
         if (formData.raison_sociale?.trim()) filteredClientData.raison_sociale = formData.raison_sociale.trim();
         if (formData.siret?.trim()) filteredClientData.siret = formData.siret.trim();
         
-        console.log('Creating new client with formData:', formData);
-        console.log('Filtered client data for DB:', filteredClientData);
         response = await clientsApi.createClient(filteredClientData);
-        console.log('API Response:', response);
       }
 
       if (response.success) {
-        console.log('Success - Client saved:', response.data);
-        
         // Sauvegarder les conventions tarifaires pour les entreprises et associations
         if ((formData.client_type === 'Entreprise' || formData.client_type === 'Association') && 
             conventionPrixRef.current) {

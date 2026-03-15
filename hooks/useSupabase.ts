@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase, supabaseAdmin, CLIENT_TYPES } from '@/lib/supabase'
 import { useAuth } from './useAuth'
 import { logAuditEvent } from './useAuditLog'
+import { useRealtimeSubscription } from './useRealtimeSubscription'
 import type {
   Hotel,
   Room,
@@ -231,61 +232,83 @@ export const useEstablishments = (options?: HookOptions) => {
     }
   }
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime || !user) return
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: `hotels-${user?.id ?? 'none'}`,
+    table: 'hotels',
+    filter: user ? `user_owner_id=eq.${user.id}` : undefined,
+    enabled: enableRealTime && !!user,
+    onchange: useCallback((payload) => {
+      // Real-time establishment update
 
-    const channel = supabase
-      .channel(`hotels-${user.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'hotels',
-          filter: `user_owner_id=eq.${user.id}`
-        },
-        (payload) => {
-          console.log('Real-time establishment update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setEstablishments(prev => {
-                if (!prev.some(e => e.id === payload.new.id)) {
-                  return [...prev, payload.new as Hotel].sort((a, b) => a.nom.localeCompare(b.nom))
-                }
-                return prev
-              })
-              break
-            case 'UPDATE':
-              setEstablishments(prev => prev.map(establishment => 
-                establishment.id === payload.new.id ? payload.new as Hotel : establishment
-              ))
-              break
-            case 'DELETE':
-              setEstablishments(prev => prev.filter(establishment => establishment.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
+      switch (payload.eventType) {
+        case 'INSERT':
+          setEstablishments(prev => {
+            if (!prev.some(e => e.id === (payload.new as Hotel).id)) {
+              return [...prev, payload.new as Hotel].sort((a, b) => a.nom.localeCompare(b.nom))
+            }
+            return prev
+          })
+          break
+        case 'UPDATE':
+          setEstablishments(prev => prev.map(establishment =>
+            establishment.id === (payload.new as Hotel).id ? payload.new as Hotel : establishment
+          ))
+          break
+        case 'DELETE':
+          setEstablishments(prev => prev.filter(establishment => establishment.id !== (payload.old as Hotel).id))
+          break
+      }
+    }, []),
+  })
 
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [user, enableRealTime])
+  const fetchEstablishmentsRef = useRef(fetchEstablishments)
+  fetchEstablishmentsRef.current = fetchEstablishments
 
   // Auto-refresh
   useEffect(() => {
     if (!autoRefresh) return
 
-    const interval = setInterval(fetchEstablishments, refreshInterval)
+    const interval = setInterval(() => fetchEstablishmentsRef.current(), refreshInterval)
     return () => clearInterval(interval)
   }, [autoRefresh, refreshInterval])
 
-  // Initial fetch
+  // Initial fetch with cancellation guard
   useEffect(() => {
-    fetchEstablishments()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        if (!user) {
+          setEstablishments([])
+          return
+        }
+
+        const { data, error: fetchErr } = await supabase
+          .from('hotels')
+          .select('*')
+          .eq('user_owner_id', user.id)
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setEstablishments(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des établissements')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [user])
 
   return { 
@@ -330,7 +353,34 @@ export const useAllHotels = () => {
   }
 
   useEffect(() => {
-    fetchAllHotels()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        const { data, error: fetchErr } = await supabase
+          .from('hotels')
+          .select('*')
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setHotels(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des hôtels')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { 
@@ -436,7 +486,37 @@ export const useReservations = () => {
   }
 
   useEffect(() => {
-    fetchReservations()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        const { data, error: fetchErr } = await supabase
+          .from('reservations')
+          .select(`
+            *,
+            clients:usager_id (nom, prenom, telephone, email),
+            hotels:hotel_id (nom, adresse, ville),
+            rooms:chambre_id (numero, bed_type)
+          `)
+          .order('date_arrivee', { ascending: false })
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setReservations(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des réservations')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { reservations, loading, error, fetchReservations, createReservation, updateReservation }
@@ -834,50 +914,36 @@ export const useRooms = (hotelId?: number, options?: {
     }
   }
 
-  // Real-time subscription setup
-  useEffect(() => {
-    if (!enableRealTime || !hotelId) return
+  // Real-time subscription setup with automatic reconnection
+  useRealtimeSubscription({
+    channelName: `rooms-${hotelId ?? 'none'}`,
+    table: 'rooms',
+    filter: hotelId ? `hotel_id=eq.${hotelId}` : undefined,
+    enabled: enableRealTime && !!hotelId,
+    onchange: useCallback((payload) => {
+      // Real-time room update
 
-    const channel = supabase
-      .channel(`rooms-${hotelId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'rooms',
-          filter: `hotel_id=eq.${hotelId}`
-        },
-        (payload) => {
-          console.log('Real-time room update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setRooms(prev => {
-                if (!prev.some(r => r.id === payload.new.id)) {
-                  const newRooms = [...prev, payload.new as Room]
-                  return newRooms.sort((a, b) => a.numero.localeCompare(b.numero))
-                }
-                return prev
-              })
-              break
-            case 'UPDATE':
-              setRooms(prev => prev.map(room => 
-                room.id === payload.new.id ? payload.new as Room : room
-              ))
-              break
-            case 'DELETE':
-              setRooms(prev => prev.filter(room => room.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [hotelId, enableRealTime])
+      switch (payload.eventType) {
+        case 'INSERT':
+          setRooms(prev => {
+            if (!prev.some(r => r.id === (payload.new as Room).id)) {
+              const newRooms = [...prev, payload.new as Room]
+              return newRooms.sort((a, b) => a.numero.localeCompare(b.numero))
+            }
+            return prev
+          })
+          break
+        case 'UPDATE':
+          setRooms(prev => prev.map(room =>
+            room.id === (payload.new as Room).id ? payload.new as Room : room
+          ))
+          break
+        case 'DELETE':
+          setRooms(prev => prev.filter(room => room.id !== (payload.old as Room).id))
+          break
+      }
+    }, []),
+  })
 
   // Keep a ref to fetchRooms so the interval always calls the latest version
   const fetchRoomsRef = useRef(fetchRooms)
@@ -894,9 +960,72 @@ export const useRooms = (hotelId?: number, options?: {
     return () => clearInterval(interval)
   }, [autoRefresh])
 
-  // Initial fetch
+  // Initial fetch with cancellation guard
   useEffect(() => {
-    fetchRooms()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        if (!hotelId) {
+          setRooms([])
+          return
+        }
+
+        if (user) {
+          const { data: hotelData, error: hotelError } = await supabase
+            .from('hotels')
+            .select('id')
+            .eq('id', hotelId)
+            .eq('user_owner_id', user.id)
+            .single()
+
+          if (isCancelled) return
+          if (hotelError || !hotelData) {
+            throw new Error('Accès non autorisé à cet hôtel')
+          }
+        }
+
+        let query = supabase
+          .from('rooms')
+          .select('*')
+          .eq('hotel_id', hotelId)
+          .order('numero')
+
+        if (filters?.statut) {
+          query = query.eq('statut', filters.statut)
+        }
+        if (filters?.type) {
+          query = query.eq('type', filters.type)
+        }
+        if (filters?.floor !== undefined) {
+          query = query.eq('floor', filters.floor)
+        }
+
+        const { data, error: fetchErr } = await query
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setRooms(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          const errorMessage = err instanceof Error ? err.message : 'Erreur lors du chargement des chambres'
+          setError(errorMessage)
+          console.error('Error fetching rooms:', err)
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+          setRefreshing(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hotelId, filters])
 
   return { 
@@ -966,7 +1095,32 @@ export const useUsagers = () => {
   }
 
   useEffect(() => {
-    fetchUsagers()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        const { data, error: fetchErr } = await supabase
+          .from('usagers')
+          .select('*')
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setUsagers(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des usagers')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { usagers, loading, error, fetchUsagers, createUsager }
@@ -996,7 +1150,32 @@ export const useOperateursSociaux = () => {
   }
 
   useEffect(() => {
-    fetchOperateurs()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        const { data, error: fetchErr } = await supabase
+          .from('operateurs_sociaux')
+          .select('*')
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setOperateurs(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des opérateurs')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { operateurs, loading, error, fetchOperateurs }
@@ -1027,7 +1206,33 @@ export const useDocumentTemplates = () => {
   }
 
   useEffect(() => {
-    fetchTemplates()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        const { data, error: fetchErr } = await supabase
+          .from('document_templates')
+          .select('*')
+          .eq('statut', 'actif')
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setTemplates(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des templates')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { templates, loading, error, fetchTemplates }
@@ -1079,7 +1284,38 @@ export const useNotifications = (userId?: string) => {
   }
 
   useEffect(() => {
-    fetchNotifications()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        let query = supabase
+          .from('notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+
+        if (userId) {
+          query = query.eq('user_id', userId)
+        }
+
+        const { data, error: fetchErr } = await query
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setNotifications(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des notifications')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [userId])
 
   return { notifications, loading, error, fetchNotifications, markAsRead }
@@ -1158,7 +1394,63 @@ export const useDashboardStats = () => {
   }
 
   useEffect(() => {
-    fetchStats()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+
+        const [hotelsRes, reservationsRes, operateursRes] = await Promise.all([
+          supabase.from('hotels').select('chambres_total, chambres_occupees, taux_occupation, statut'),
+          supabase.from('reservations').select('prix, duree, statut').in('statut', ['confirmed', 'pending']),
+          supabase.from('operateurs_sociaux').select('statut')
+        ])
+
+        if (isCancelled) return
+
+        if (hotelsRes.error) throw hotelsRes.error
+        if (reservationsRes.error) throw reservationsRes.error
+        if (operateursRes.error) throw operateursRes.error
+
+        const hotels = hotelsRes.data || []
+        const reservations = reservationsRes.data || []
+        const operateurs = operateursRes.data || []
+
+        const totalHotels = hotels.length
+        const activeHotels = hotels.filter(h => h.statut === 'ACTIF').length
+        const totalChambres = hotels.reduce((sum, h) => sum + h.chambres_total, 0)
+        const chambresOccupees = hotels.reduce((sum, h) => sum + h.chambres_occupees, 0)
+        const tauxOccupationMoyen = hotels.length ?
+          Math.round(hotels.reduce((sum, h) => sum + h.taux_occupation, 0) / hotels.length) : 0
+        const reservationsActives = reservations.length
+        const revenusMensuel = reservations.reduce((sum, r) => sum + (r.prix * r.duree), 0)
+        const totalOperateurs = operateurs.length
+        const operateursActifs = operateurs.filter(o => o.statut === 'actif').length
+
+        setStats({
+          totalHotels,
+          activeHotels,
+          totalChambres,
+          chambresOccupees,
+          tauxOccupationMoyen,
+          reservationsActives,
+          revenusMensuel,
+          totalOperateurs,
+          operateursActifs
+        })
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des statistiques')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { stats, loading, error, fetchStats }
@@ -1281,57 +1573,46 @@ export const useEquipments = (filters?: EquipmentFilters, options?: HookOptions)
     }
   }
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime) return
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: 'equipments',
+    table: 'equipments',
+    enabled: enableRealTime,
+    onchange: useCallback((payload) => {
+      // Real-time equipment update
 
-    const channel = supabase
-      .channel('equipments')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'equipments'
-        },
-        (payload) => {
-          console.log('Real-time equipment update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setEquipments(prev => {
-                if (!prev.some(e => e.id === payload.new.id)) {
-                  const newEquipments = [...prev, payload.new as Equipment]
-                  return newEquipments.sort((a, b) => 
-                    a.categorie.localeCompare(b.categorie) || a.ordre_affichage - b.ordre_affichage || a.nom.localeCompare(b.nom)
-                  )
-                }
-                return prev
-              })
-              break
-            case 'UPDATE':
-              setEquipments(prev => prev.map(equipment => 
-                equipment.id === payload.new.id ? payload.new as Equipment : equipment
-              ))
-              break
-            case 'DELETE':
-              setEquipments(prev => prev.filter(equipment => equipment.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
+      switch (payload.eventType) {
+        case 'INSERT':
+          setEquipments(prev => {
+            if (!prev.some(e => e.id === (payload.new as Equipment).id)) {
+              const newEquipments = [...prev, payload.new as Equipment]
+              return newEquipments.sort((a, b) =>
+                a.categorie.localeCompare(b.categorie) || a.ordre_affichage - b.ordre_affichage || a.nom.localeCompare(b.nom)
+              )
+            }
+            return prev
+          })
+          break
+        case 'UPDATE':
+          setEquipments(prev => prev.map(equipment =>
+            equipment.id === (payload.new as Equipment).id ? payload.new as Equipment : equipment
+          ))
+          break
+        case 'DELETE':
+          setEquipments(prev => prev.filter(equipment => equipment.id !== (payload.old as Equipment).id))
+          break
+      }
+    }, []),
+  })
 
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [enableRealTime])
+  const fetchEquipmentsRef = useRef(fetchEquipments)
+  fetchEquipmentsRef.current = fetchEquipments
 
   // Auto-refresh
   useEffect(() => {
     if (!autoRefresh) return
 
-    const interval = setInterval(fetchEquipments, refreshInterval)
+    const interval = setInterval(() => fetchEquipmentsRef.current(), refreshInterval)
     return () => clearInterval(interval)
   }, [autoRefresh, refreshInterval])
 
@@ -1560,49 +1841,35 @@ export const useClients = (options?: HookOptions) => {
     }
   }
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime) return
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: 'clients',
+    table: 'clients',
+    enabled: enableRealTime,
+    onchange: useCallback((payload) => {
+      // Real-time client update
 
-    const channel = supabase
-      .channel('clients')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'clients'
-        },
-        (payload) => {
-          console.log('Real-time client update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setClients(prev => {
-                if (!prev.some(c => c.id === payload.new.id)) {
-                  const newClients = [...prev, payload.new as Client]
-                  return newClients.sort((a, b) => a.nom.localeCompare(b.nom))
-                }
-                return prev
-              })
-              break
-            case 'UPDATE':
-              setClients(prev => prev.map(client => 
-                client.id === payload.new.id ? payload.new as Client : client
-              ))
-              break
-            case 'DELETE':
-              setClients(prev => prev.filter(client => client.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [enableRealTime])
+      switch (payload.eventType) {
+        case 'INSERT':
+          setClients(prev => {
+            if (!prev.some(c => c.id === (payload.new as Client).id)) {
+              const newClients = [...prev, payload.new as Client]
+              return newClients.sort((a, b) => a.nom.localeCompare(b.nom))
+            }
+            return prev
+          })
+          break
+        case 'UPDATE':
+          setClients(prev => prev.map(client =>
+            client.id === (payload.new as Client).id ? payload.new as Client : client
+          ))
+          break
+        case 'DELETE':
+          setClients(prev => prev.filter(client => client.id !== (payload.old as Client).id))
+          break
+      }
+    }, []),
+  })
 
   // Keep a ref to fetchClients so the interval always calls the latest version
   const fetchClientsRef = useRef(fetchClients)
@@ -1616,9 +1883,36 @@ export const useClients = (options?: HookOptions) => {
     return () => clearInterval(interval)
   }, [autoRefresh, refreshInterval])
 
-  // Initial fetch
+  // Initial fetch with cancellation guard
   useEffect(() => {
-    fetchClients()
+    let isCancelled = false
+
+    const load = async () => {
+      try {
+        setLoading(true)
+        setError(null)
+
+        const { data, error: fetchErr } = await supabaseAdmin
+          .from('clients')
+          .select('*')
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setClients(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des clients')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [])
 
   return { 
@@ -1740,7 +2034,41 @@ export const useReferents = (clientId?: number) => {
   }
 
   useEffect(() => {
-    fetchReferents()
+    let isCancelled = false
+
+    const load = async () => {
+      if (!clientId) {
+        setReferents([])
+        setLoading(false)
+        return
+      }
+
+      try {
+        setLoading(true)
+        setError(null)
+
+        const { data, error: fetchErr } = await supabase
+          .from('referents')
+          .select('*')
+          .eq('client_id', clientId)
+          .order('nom')
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setReferents(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des référents')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [clientId])
 
   return {
@@ -1856,7 +2184,41 @@ export const useConventions = (clientId?: number) => {
   }
 
   useEffect(() => {
-    fetchConventions()
+    let isCancelled = false
+
+    const load = async () => {
+      if (!clientId) {
+        setConventions([])
+        setLoading(false)
+        return
+      }
+
+      try {
+        setLoading(true)
+        setError(null)
+
+        const { data, error: fetchErr } = await supabase
+          .from('conventions_tarifaires')
+          .select('*')
+          .eq('client_id', clientId)
+          .order('date_debut', { ascending: false })
+
+        if (isCancelled) return
+        if (fetchErr) throw fetchErr
+        setConventions(data || [])
+      } catch (err) {
+        if (!isCancelled) {
+          setError(err instanceof Error ? err.message : 'Erreur lors du chargement des conventions')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    load()
+    return () => { isCancelled = true }
   }, [clientId])
 
   return {
@@ -2095,30 +2457,16 @@ export const useAvailableRoomEquipments = (hotelId?: number, options?: HookOptio
     fetchAvailableEquipments()
   }, [hotelId])
 
-  // Set up real-time subscription if enabled
-  useEffect(() => {
-    if (!enableRealTime || !hotelId) return
-
-    const subscription = supabase
-      .channel(`equipment_assignments_${hotelId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'equipment_assignments',
-          filter: `hotel_id=eq.${hotelId}`
-        },
-        () => {
-          fetchAvailableEquipments()
-        }
-      )
-      .subscribe()
-
-    return () => {
-      subscription.unsubscribe()
-    }
-  }, [enableRealTime, hotelId])
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: `equipment_assignments_${hotelId ?? 'none'}`,
+    table: 'equipment_assignments',
+    filter: hotelId ? `hotel_id=eq.${hotelId}` : undefined,
+    enabled: enableRealTime && !!hotelId,
+    onchange: useCallback(() => {
+      fetchAvailableEquipments()
+    }, []),
+  })
 
   return {
     equipments,
@@ -2288,30 +2636,16 @@ export const useRoomEquipments = (hotelId?: number, roomId?: number, options?: H
     fetchRoomEquipments()
   }, [hotelId, roomId])
 
-  // Set up real-time subscription if enabled
-  useEffect(() => {
-    if (!enableRealTime || !hotelId || !roomId) return
-
-    const subscription = supabase
-      .channel(`room_equipment_assignments_${hotelId}_${roomId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'equipment_assignments',
-          filter: `hotel_id=eq.${hotelId}.and.room_id=eq.${roomId}`
-        },
-        () => {
-          fetchRoomEquipments()
-        }
-      )
-      .subscribe()
-
-    return () => {
-      subscription.unsubscribe()
-    }
-  }, [enableRealTime, hotelId, roomId])
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: `room_equipment_assignments_${hotelId ?? 'none'}_${roomId ?? 'none'}`,
+    table: 'equipment_assignments',
+    filter: hotelId && roomId ? `hotel_id=eq.${hotelId}.and.room_id=eq.${roomId}` : undefined,
+    enabled: enableRealTime && !!hotelId && !!roomId,
+    onchange: useCallback(() => {
+      fetchRoomEquipments()
+    }, []),
+  })
 
   return {
     equipments,
@@ -2558,49 +2892,35 @@ export const useRoomCategories = (options?: HookOptions) => {
     fetchCategories()
   }, [])
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime) return
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: 'room_categories',
+    table: 'room_categories',
+    enabled: enableRealTime,
+    onchange: useCallback((payload) => {
+      // Real-time room category update
 
-    const channel = supabase
-      .channel('room_categories')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'room_categories'
-        },
-        (payload) => {
-          console.log('Real-time room category update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setCategories(prev => {
-                if (!prev.some(c => c.id === payload.new.id)) {
-                  const newCategories = [...prev, payload.new as RoomCategory]
-                  return newCategories.sort((a, b) => a.name.localeCompare(b.name))
-                }
-                return prev
-              })
-              break
-            case 'UPDATE':
-              setCategories(prev => prev.map(category => 
-                category.id === payload.new.id ? payload.new as RoomCategory : category
-              ))
-              break
-            case 'DELETE':
-              setCategories(prev => prev.filter(category => category.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [enableRealTime])
+      switch (payload.eventType) {
+        case 'INSERT':
+          setCategories(prev => {
+            if (!prev.some(c => c.id === (payload.new as RoomCategory).id)) {
+              const newCategories = [...prev, payload.new as RoomCategory]
+              return newCategories.sort((a, b) => a.name.localeCompare(b.name))
+            }
+            return prev
+          })
+          break
+        case 'UPDATE':
+          setCategories(prev => prev.map(category =>
+            category.id === (payload.new as RoomCategory).id ? payload.new as RoomCategory : category
+          ))
+          break
+        case 'DELETE':
+          setCategories(prev => prev.filter(category => category.id !== (payload.old as RoomCategory).id))
+          break
+      }
+    }, []),
+  })
 
   return {
     categories,
@@ -2740,30 +3060,16 @@ export const useHotelEquipmentCRUD = (hotelId?: number, options?: HookOptions) =
     fetchEquipments()
   }, [hotelId])
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime || !hotelId) return
-
-    const subscription = supabase
-      .channel(`hotel_equipment_${hotelId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'hotel_equipment',
-          filter: `hotel_id=eq.${hotelId}`
-        },
-        () => {
-          fetchEquipments()
-        }
-      )
-      .subscribe()
-
-    return () => {
-      subscription.unsubscribe()
-    }
-  }, [enableRealTime, hotelId])
+  // Real-time subscription with automatic reconnection
+  useRealtimeSubscription({
+    channelName: `hotel_equipment_${hotelId ?? 'none'}`,
+    table: 'hotel_equipment',
+    filter: hotelId ? `hotel_id=eq.${hotelId}` : undefined,
+    enabled: enableRealTime && !!hotelId,
+    onchange: useCallback(() => {
+      fetchEquipments()
+    }, []),
+  })
 
   return {
     equipments,
@@ -2838,9 +3144,8 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
       setTasks(data || [])
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors du chargement des tâches de maintenance'
-      console.error('🔧 Error in fetchTasks:', err)
-      setError(errorMessage)
       console.error('Error fetching maintenance tasks:', err)
+      setError(errorMessage)
     } finally {
       setLoading(false)
     }
@@ -2910,12 +3215,8 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
         updated_at: new Date().toISOString()
       }
 
-      // Log the insert data for debugging
-      console.log('🔧 Creating maintenance task with data:', JSON.stringify(insertData, null, 2))
-
       // TEMP: Using admin client for development to bypass RLS issues
       const client = process.env.NODE_ENV === 'development' ? supabaseAdmin : supabase
-      console.log('🔧 Using client:', process.env.NODE_ENV === 'development' ? 'supabaseAdmin' : 'supabase')
       
       const { data, error } = await client
         .from('maintenance_tasks')
@@ -2948,10 +3249,6 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
       const errorMessage = err instanceof Error ? err.message : 'Erreur lors de la création de la tâche'
       setError(errorMessage)
       console.error('Error creating maintenance task:', err)
-      // Log more details for debugging
-      if (typeof err === 'object' && err !== null) {
-        console.error('Error details:', JSON.stringify(err, null, 2))
-      }
       return { data: null, error: errorMessage, success: false }
     }
   }, [user, hotelId])
@@ -3095,61 +3392,53 @@ export const useMaintenanceTasks = (hotelId?: number, roomId?: number, options?:
     return tasks.filter(task => task.statut === status)
   }
 
-  // Real-time subscription
-  useEffect(() => {
-    if (!enableRealTime || !user) return
+  // Real-time subscription with automatic reconnection
+  const maintenanceChannelName = hotelId
+    ? `maintenance-tasks-${hotelId}`
+    : `maintenance-tasks-user-${user?.id ?? 'none'}`
 
-    const channelName = hotelId ? `maintenance-tasks-${hotelId}` : `maintenance-tasks-user-${user.id}`
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'maintenance_tasks',
-          filter: hotelId ? `hotel_id=eq.${hotelId}` : `user_owner_id=eq.${user.id}`
-        },
-        (payload) => {
-          console.log('Real-time maintenance task update:', payload)
-          
-          switch (payload.eventType) {
-            case 'INSERT':
-              setTasks(prev => {
-                // Check if task already exists (optimistic or real)
-                const existingIndex = prev.findIndex(t => 
-                  // Match by real ID
-                  t.id === payload.new.id ||
-                  // Or match optimistic by title (negative ID)
-                  (t.id < 0 && t.titre === payload.new.titre)
-                );
-                
-                if (existingIndex >= 0) {
-                  // Don't add duplicate - task already exists (optimistic or real)
-                  return prev;
-                }
-                
-                // Only add if truly new (not an optimistic update being confirmed)
-                return [payload.new as MaintenanceTaskWithRelations, ...prev];
-              })
-              break
-            case 'UPDATE':
-              setTasks(prev => prev.map(task => 
-                task.id === payload.new.id ? payload.new as MaintenanceTask : task
-              ))
-              break
-            case 'DELETE':
-              setTasks(prev => prev.filter(task => task.id !== payload.old.id))
-              break
-          }
-        }
-      )
-      .subscribe()
+  useRealtimeSubscription({
+    channelName: maintenanceChannelName,
+    table: 'maintenance_tasks',
+    filter: user
+      ? (hotelId ? `hotel_id=eq.${hotelId}` : `user_owner_id=eq.${user.id}`)
+      : undefined,
+    enabled: enableRealTime && !!user,
+    onchange: useCallback((payload) => {
+      // Real-time maintenance task update
 
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [user, hotelId, enableRealTime])
+      switch (payload.eventType) {
+        case 'INSERT':
+          setTasks(prev => {
+            const newTask = payload.new as MaintenanceTaskWithRelations
+            // Check if task already exists (optimistic or real)
+            const existingIndex = prev.findIndex(t =>
+              // Match by real ID
+              t.id === newTask.id ||
+              // Or match optimistic by title (negative ID)
+              (t.id < 0 && t.titre === newTask.titre)
+            )
+
+            if (existingIndex >= 0) {
+              // Don't add duplicate - task already exists (optimistic or real)
+              return prev
+            }
+
+            // Only add if truly new (not an optimistic update being confirmed)
+            return [newTask, ...prev]
+          })
+          break
+        case 'UPDATE':
+          setTasks(prev => prev.map(task =>
+            task.id === (payload.new as MaintenanceTask).id ? payload.new as MaintenanceTask : task
+          ))
+          break
+        case 'DELETE':
+          setTasks(prev => prev.filter(task => task.id !== (payload.old as MaintenanceTask).id))
+          break
+      }
+    }, []),
+  })
 
   // Auto-refresh removed - using real-time subscriptions instead
 

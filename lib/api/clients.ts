@@ -174,9 +174,6 @@ export const clientsApi = {
   // Créer un client
   async createClient(clientData: any): Promise<ApiResponse<Client>> {
     try {
-      console.log('=== CLIENTS API DEBUG ===');
-      console.log('Received clientData:', clientData);
-      
       // Prepare data for insertion - only include fields that exist in database schema
       const insertData: ClientDatabaseData = {
         client_type: clientData.client_type,
@@ -196,8 +193,6 @@ export const clientsApi = {
       if (clientData.raison_sociale?.trim()) insertData.raison_sociale = clientData.raison_sociale.trim();
       if (clientData.siret?.trim()) insertData.siret = clientData.siret.trim();
 
-      console.log('Prepared insertData (database-only fields):', insertData);
-
       const { data, error } = await supabaseAdmin
         .from('clients')
         .insert(insertData)
@@ -205,17 +200,12 @@ export const clientsApi = {
         .single();
 
       if (error) {
-        console.error('Supabase error details:', error);
-        console.error('Error code:', error.code);
-        console.error('Error message:', error.message);
-        console.error('Error details:', error.details);
+        console.error('Error creating client:', error);
         throw error;
       }
-      
-      console.log('Successfully created client:', data);
       return { data, error: null, success: true };
     } catch (error) {
-      console.error('Full createClient error:', error);
+      console.error('createClient error:', error);
       let message = 'Erreur lors de la création du client';
       
       if (error instanceof Error) {
@@ -268,8 +258,6 @@ export const clientsApi = {
       // Add timestamp
       cleanedUpdates.updated_at = new Date().toISOString();
 
-      console.log(`[API] Updating client ${id} with data:`, cleanedUpdates);
-
       const { data, error } = await supabaseAdmin
         .from('clients')
         .update(cleanedUpdates)
@@ -278,11 +266,10 @@ export const clientsApi = {
         .single();
 
       if (error) {
-        console.error(`[API] Update error for client ${id}:`, error);
+        console.error('Update error for client:', error);
         throw error;
       }
       
-      console.log(`[API] Client ${id} updated successfully`);
       return { data, error: null, success: true };
     } catch (error) {
       console.error('[API] Update client error:', error);
@@ -294,9 +281,6 @@ export const clientsApi = {
   // Supprimer un client
   async deleteClient(id: number): Promise<ApiResponse<boolean>> {
     try {
-      console.log('=== DELETE CLIENT ===');
-      console.log('Attempting to delete client with ID:', id);
-      
       // Check if client has any usagers (beneficiaries) that would prevent deletion
       const { data: usagers, error: usagersError } = await supabaseAdmin
         .from('usagers')
@@ -307,7 +291,6 @@ export const clientsApi = {
       if (usagersError) {
         console.error('Error checking usagers:', usagersError);
       } else if (usagers && usagers.length > 0) {
-        console.error('Cannot delete client: has associated usagers');
         return { 
           data: false, 
           error: 'Impossible de supprimer ce client car il a des usagers associés', 
@@ -319,7 +302,6 @@ export const clientsApi = {
       // The database will automatically cascade delete:
       // - referents (ON DELETE CASCADE)
       // - conventions_tarifaires (ON DELETE CASCADE)
-      console.log('Deleting client and cascading related records...');
       const { error } = await supabaseAdmin
         .from('clients')
         .delete()
@@ -347,8 +329,6 @@ export const clientsApi = {
         throw error;
       }
       
-      console.log('Successfully deleted client with ID:', id);
-      console.log('Related records (referents, conventions_tarifaires) were automatically deleted via CASCADE');
       return { data: true, error: null, success: true };
     } catch (error) {
       console.error('Delete client error:', error);

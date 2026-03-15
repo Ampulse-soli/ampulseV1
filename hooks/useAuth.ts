@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { User, Session } from '@supabase/supabase-js';
+import { getBaseUrl } from '../lib/utils';
 
 export interface AuthState {
   user: User | null;
@@ -18,11 +19,15 @@ export const useAuth = () => {
   });
 
   useEffect(() => {
+    let isCancelled = false;
+
     // Récupérer la session initiale
     const getInitialSession = async () => {
       try {
         const { data: { session }, error } = await supabase.auth.getSession();
-        
+
+        if (isCancelled) return;
+
         if (error) {
           setAuthState(prev => ({
             ...prev,
@@ -39,11 +44,13 @@ export const useAuth = () => {
           error: null,
         });
       } catch (error: any) {
-        setAuthState(prev => ({
-          ...prev,
-          error: error.message,
-          loading: false,
-        }));
+        if (!isCancelled) {
+          setAuthState(prev => ({
+            ...prev,
+            error: error.message,
+            loading: false,
+          }));
+        }
       }
     };
 
@@ -52,6 +59,7 @@ export const useAuth = () => {
     // Écouter les changements d'authentification
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        if (isCancelled) return;
         setAuthState({
           user: session?.user ?? null,
           session,
@@ -61,7 +69,10 @@ export const useAuth = () => {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      isCancelled = true;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -149,7 +160,7 @@ export const useAuth = () => {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          emailRedirectTo: `${typeof window !== 'undefined' ? window.location.origin : ''}/auth/callback`,
+          emailRedirectTo: `${getBaseUrl()}/auth/callback`,
         },
       });
 
@@ -176,7 +187,7 @@ export const useAuth = () => {
       setAuthState(prev => ({ ...prev, loading: true, error: null }));
       
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${typeof window !== 'undefined' ? window.location.origin : ''}/auth/callback`,
+        redirectTo: `${getBaseUrl()}/auth/callback`,
       });
 
       if (error) {

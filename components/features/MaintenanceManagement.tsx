@@ -104,8 +104,6 @@ export default function MaintenanceManagement({ selectedHotel: selectedHotelProp
   } : null);
   
   // Debug log pour le développement
-  console.log('🏨 MaintenanceManagement - selectedHotel:', selectedHotel?.id, selectedHotel?.nom);
-  
   // Récupérer les vraies chambres de l'établissement sélectionné
   const { rooms: realRooms, loading: roomsLoading, error: roomsError, updateRoomStatus } = useRooms(selectedHotel?.id);
   const { addNotification } = useNotifications();

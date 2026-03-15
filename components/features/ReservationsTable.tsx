@@ -93,12 +93,9 @@ export default function ReservationsTable({ reservations, processus, hotels = []
   };
 
   const filteredReservations = useMemo(() => {
-    console.log(`🔍 [TABLE-DEBUG] useMemo recalculating filteredReservations - Total: ${reservations.length}`);
-    
     return reservations.filter(reservation => {
       // DEBUG: Log all reservations and their status to track updates
       if (reservation.id <= 5) { // Only log first few to avoid spam
-        console.log(`🔍 [TABLE-DEBUG] Reservation ${reservation.id} status:`, reservation.statut);
       }
       
       // Utiliser les données de détails si disponibles, sinon des valeurs par défaut
@@ -115,7 +112,6 @@ export default function ReservationsTable({ reservations, processus, hotels = []
       
       // DEBUG: Log status filtering
       if (reservation.id <= 3 && reservation.statut === 'cancelled') {
-        console.log(`🔍 [FILTER-DEBUG] Reservation ${reservation.id} - Status: ${reservation.statut}, Filter: ${statusFilter}, Matches: ${matchesStatus}`);
       }
       
       const matchesType = typeFilter === 'all' || (() => {
@@ -155,9 +151,6 @@ export default function ReservationsTable({ reservations, processus, hotels = []
   }, [reservations, searchTerm, statusFilter, typeFilter, hotelFilter, dateFilter]);
 
   // DEBUG: Log filtered results
-  console.log(`🔍 [TABLE-DEBUG] Filtered: ${filteredReservations.length}`);
-  console.log(`🔍 [TABLE-DEBUG] Filter states - Status: ${statusFilter}, Type: ${typeFilter}, Hotel: ${hotelFilter}, Date: ${dateFilter}`);
-
   const getProcessusForReservation = (reservationId: number) => {
     return processus.find(p => p.reservationId === reservationId);
   };

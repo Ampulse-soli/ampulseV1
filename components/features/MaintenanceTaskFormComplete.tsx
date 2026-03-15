@@ -125,23 +125,11 @@ export default function MaintenanceTaskFormComplete({
       };
       
       // Log pour débogage
-      console.log('📝 Soumission du formulaire:', {
-        mode: isEditMode ? 'édition' : 'création',
-        taskId: task?.id,
-        submitData,
-        hotelId,
-        roomId,
-        timestamp: new Date().toISOString()
-      });
-      
       const result = await onSubmit(submitData);
-      console.log('🔄 Résultat du callback onSubmit:', result);
-      
       if (!result.success) {
         console.error('❌ Erreur lors de la soumission:', result.error);
         setErrors({ submit: result.error || 'Erreur lors de la soumission' });
       } else {
-        console.log('✅ Formulaire soumis avec succès');
       }
       // Si succès, le parent gère la fermeture du formulaire
       

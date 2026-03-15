@@ -86,14 +86,16 @@ export function useReservationFacturation(reservationId: number | undefined) {
         .from('reservation_prolongations')
         .select('*')
         .eq('reservation_id', reservationId)
-        .order('date_debut');
+        .order('date_debut')
+        .limit(100);
 
       // 3. Périodes déjà facturées
       const { data: existingPeriodes } = await supabase
         .from('factures_periodes')
         .select('*')
         .eq('reservation_id', reservationId)
-        .order('date_debut');
+        .order('date_debut')
+        .limit(100);
 
       // 4. Factures liées
       const factureIds = Array.from(new Set((existingPeriodes || []).map(p => p.facture_id).filter(Boolean)));
@@ -102,7 +104,7 @@ export function useReservationFacturation(reservationId: number | undefined) {
 
       let factures: Facture[] = [];
       if (allIds.length > 0) {
-        const { data } = await supabase.from('factures').select('*').in('id', allIds);
+        const { data } = await supabase.from('factures').select('*').in('id', allIds).limit(100);
         factures = data || [];
       }
 
@@ -517,7 +519,8 @@ export function useFacturationGlobale(hotelId?: number, filters?: {
       const { data: allPeriodes } = await supabase
         .from('factures_periodes')
         .select('*')
-        .in('reservation_id', resIds);
+        .in('reservation_id', resIds)
+        .limit(2000);
 
       // Charger les factures liées
       const factureIds = Array.from(new Set((allPeriodes || []).map(p => p.facture_id)));
@@ -526,7 +529,7 @@ export function useFacturationGlobale(hotelId?: number, filters?: {
 
       let allFactures: Facture[] = [];
       if (allFactureIds.length > 0) {
-        const { data } = await supabase.from('factures').select('*').in('id', allFactureIds);
+        const { data } = await supabase.from('factures').select('*').in('id', allFactureIds).limit(2000);
         allFactures = data || [];
       }
 
@@ -534,7 +537,8 @@ export function useFacturationGlobale(hotelId?: number, filters?: {
       const { data: directFactures } = await supabase
         .from('factures')
         .select('*')
-        .in('reservation_id', resIds);
+        .in('reservation_id', resIds)
+        .limit(2000);
       if (directFactures) {
         const existingIds = new Set(allFactures.map(f => f.id));
         directFactures.forEach(f => {
@@ -547,7 +551,8 @@ export function useFacturationGlobale(hotelId?: number, filters?: {
       const { data: hotels } = await supabase
         .from('hotels')
         .select('id, nom')
-        .in('id', hotelIds);
+        .in('id', hotelIds)
+        .limit(100);
       const hotelMap = new Map((hotels || []).map(h => [h.id, h.nom]));
 
       // Charger les opérateurs pour le prescripteur
@@ -557,7 +562,8 @@ export function useFacturationGlobale(hotelId?: number, filters?: {
         const { data: ops } = await supabase
           .from('operateurs_sociaux')
           .select('id, nom, prenom, organisation')
-          .in('id', opIds);
+          .in('id', opIds)
+          .limit(100);
         opMap = new Map((ops || []).map(o => [o.id, `${o.prenom} ${o.nom} - ${o.organisation}`]));
       }
 

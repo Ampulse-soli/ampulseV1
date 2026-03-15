@@ -243,7 +243,6 @@ export default function AddClientForm({
         clientResult = updatedClient;
       } else {
         // Create new client
-        console.log('Creating client with data:', clientData);
         const { data: newClient, error: clientError } = await supabase
           .from('clients')
           .insert(clientData)
